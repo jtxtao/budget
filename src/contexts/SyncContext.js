@@ -87,10 +87,11 @@ export function useSync() {
  * How long to wait for more writes before flushing.
  *
  * Long enough that tabbing across a row of cells that each commit on blur is
- * one request; short enough that closing the laptop a second after typing does
- * not lose the edit. `flush` on page-hide covers the rest.
+ * one request. `flush` on page-hide covers edits made right before closing —
+ * so the only exposure is a device losing power within this window without
+ * ever firing visibilitychange, which the outbox already survives as a reload.
  */
-const FLUSH_DELAY_MS = 700;
+const FLUSH_DELAY_MS = 2500;
 
 /**
  * A document's identity as a string, independent of key order.
