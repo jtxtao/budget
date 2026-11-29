@@ -87,10 +87,11 @@ export function useSync() {
  * How long to wait for more writes before flushing.
  *
  * Long enough that tabbing across a row of cells that each commit on blur is
- * one request; short enough that closing the laptop a second after typing does
- * not lose the edit. `flush` on page-hide covers the rest.
+ * one request. `flush` on page-hide covers edits made right before closing —
+ * so the only exposure is a device losing power within this window without
+ * ever firing visibilitychange, which the outbox already survives as a reload.
  */
-const FLUSH_DELAY_MS = 700;
+const FLUSH_DELAY_MS = 2500;
 
 /**
  * A document's identity as a string, independent of key order.
@@ -520,7 +521,21 @@ export const SyncProvider = ({ children }) => {
       // Unchanged from what the server last told us. This is what makes a
       // reload cost zero writes despite every store's persist effect firing on
       // mount.
-      if (known.current.get(key) === canonicalJSON(value)) return;
+      if (known.current.get(key) === canonicalJSON(value)) {
+        // The current state already matches the server. If a stale pending write
+        // exists for this key (e.g. a goal was added then deleted within the
+        // debounce window), drop it — flushing it would restore a state the user
+        // just moved away from.
+        if (pending.current.has(key)) {
+          pending.current.delete(key);
+          persistOutbox();
+          if (pending.current.size === 0 && pendingDeletes.current.size === 0) {
+            clearTimeout(flushTimer.current);
+            setSyncState(SYNC_STATE.IDLE);
+          }
+        }
+        return;
+      }
 
       pendingDeletes.current.delete(key);
       pending.current.set(key, value);
