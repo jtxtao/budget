@@ -177,7 +177,7 @@ export default function ReportsPage() {
   const [selectedBudgetId, setSelectedBudgetId] = useState(null);
 
   const report = useSpendingReport(endPeriod, rangeKey, chosenStart);
-  const { goalAssignments } = useSavingsGoalAssignments();
+  const { assignments: goalAssignments } = useSavingsGoalAssignments();
   const { goals } = useSavingsGoals();
 
   // Goal contributions are assignments, not transactions — useSpendingReport
