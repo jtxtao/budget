@@ -63,19 +63,6 @@ Stated once here. Where a rule in a companion doc names one of these, this is it
 
 `src/navigation.js` is the single source of truth for pages, feeding both the route table in `App.js` and the tab bar in `AppShell.js` — **adding a page means adding one entry there**. `src/App.js` is only shell; each page owns its state and modals.
 
-| Route | Subject |
-|---|---|
-| `/` | Dashboard — today's figures, the spending focus (up to eight chosen categories, one widget each), accounts and their last reconciliation, categories as the plan groups them, the one door to moving money between envelopes |
-| `/transactions` | The editable register, a slim to-be-assigned bar, the ledger-entry modal, the split editor, assignment |
-| `/plan` | Categories, estimates and goals, expected income, pay schedule, accounts and openings, the emergency fund, the balance-history grid (closed, at the foot) |
-| `/net-worth` | Hero figure and band split, stacked chart + table twin, holdings by band, settling a statement, the monthly pass |
-| `/loans` | Per-loan cards and totals, the hero and four tiles, balance-over-time chart, pay-it-off-faster with a sensitivity table, the mortgage/car panel, the full schedule (closed, at the foot) |
-| `/retirement` | The outlook, year-by-year chart + table twin, net worth by age, the account picker, assumptions, scenarios |
-| `/reports` | The window, headline figures, bucket split, cashflow chart, spending-by-day heat map calendar, where-it-went flow diagram, plan-vs-actual chart, spending by category ranked, per-category drill-in |
-| `/donations` | A year of giving: given against claimable, the year's gifts, the goal, the organizations |
-| `/savings-goals` | Goals with target, what is saved (assigned plus any off-budget holding), what has been spent from them, remaining, this period's contribution; spending a goal into a category; closing one out into the archived list; read-only to-be-assigned above |
-| `/rewards` | Card offers and credits, which card to reach for, each card's fee against what it earns, then points/miles: value per point, catalog vs the household's own, planned trips |
-
 `Placeholder` marks what is still to come: asset allocation (`/net-worth`), non-cash gifts and pledges (`/donations`), a recurring filter and CSV export (`/reports`).
 
 **The dashboard has no period selector.** Everything on it is as of `todayISO()`, read once in the page so the date, the countdown and the reconciliation ages cannot disagree. Walking back through the books is the register's job, and **funding a month ahead is `AssignIncomeModal`'s** — the month is a control on that form rather than on any page, so the pool keeps one door and the dashboard keeps one date. The Net worth page *does* have a month, because half of what is on it is typed in and the month it was typed for is the meaning of the figure. The Retirement page has none, because nothing on it is about a month at all.
@@ -88,7 +75,7 @@ Add stores there, not in `index.js`. IDs are generated with `uuid` v4 **in the c
 
 `BooksKeyProvider` (`src/contexts/BooksKeyContext.js`) does not join this count: it wraps `AppProviders` from outside, in `index.js`, alongside `AuthProvider` and `SyncProvider` rather than among the eighteen stores. It holds the account's key record and the unwrapped master key, never a store's own data. **`ACCOUNTS.md` is the detail** — the key design (why envelope encryption, why two passwords, why the local cache stays plaintext, why receipts are in scope), the five layers in `index.js`, and the storage-key inventory.
 
-The stores: `Transactions`, `Payees`, `Schedules`, `EmergencyFund`, `Assignments`, `Budgets`, `Accounts`, `IncomePlan`, `PaySchedule`, `Retirement`, `Donations`, `LifeEvents`, `Scenarios`, `Rewards`, `SavingsGoals`, `SavingsGoalAssignments`, `Loans`. **`STORES.md` is the field-by-field detail.**
+**`STORES.md` is the field-by-field detail of every store.**
 
 **Provider order is a cascade order** — a store that cleans up after another's delete sits *outside* it:
 
