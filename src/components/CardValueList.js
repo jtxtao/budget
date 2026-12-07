@@ -62,8 +62,11 @@ export default function CardValueList({
       {rows.map((row) => {
         const earnedByRate = new Map(row.earnings.byRate.map((entry) => [entry.rate.id, entry]));
         const hasFee = (row.annualFeeCents ?? 0) > 0;
-        const { credits, earnings } = row;
+        const { credits, earnings, bonus } = row;
         const onlyPoints = earnings.cashCents === 0 && earnings.points.length === 1;
+        // What the card gave back this fee year, all told — rates, credits and
+        // bonus offers — which is the figure weighed against the fee.
+        const backCents = earnings.valueCents + credits.usedCents + bonus.valueCents;
         return (
           <li key={row.accountId} className="bg-sheet px-4 py-3">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -167,6 +170,15 @@ export default function CardValueList({
                 {earnings.cashCents > 0 && earnings.points.length > 0 && (
                   <dd className={term}>{formatCents(earnings.cashCents)} cash back</dd>
                 )}
+                {/* A bonus offer's extra, shown on its own line and already in
+                    the net beside it — the lift above the rates above, not a
+                    second count of what they earned. */}
+                {bonus.valueCents > 0 && (
+                  <dd className={`${term} text-azure`}>
+                    {formatCents(bonus.valueCents)} from bonus{" "}
+                    {bonus.rows.length === 1 ? "offer" : "offers"}
+                  </dd>
+                )}
               </div>
               <div>
                 <dt className={term}>{hasFee ? "Against the fee" : "Worth this year"}</dt>
@@ -177,12 +189,11 @@ export default function CardValueList({
                 >
                   {hasFee
                     ? `${formatCents(Math.abs(row.netCents))} ${row.netCents >= 0 ? "ahead" : "behind"}`
-                    : formatCents(earnings.valueCents + credits.usedCents)}
+                    : formatCents(backCents)}
                 </dd>
                 {hasFee && (
                   <dd className={term}>
-                    {formatCents(earnings.valueCents + credits.usedCents)} back on{" "}
-                    {formatCents(row.annualFeeCents)}
+                    {formatCents(backCents)} back on {formatCents(row.annualFeeCents)}
                   </dd>
                 )}
               </div>

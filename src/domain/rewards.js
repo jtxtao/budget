@@ -898,6 +898,65 @@ export function cardEarnings({ accountId, rates = [], transactions = [], from, t
   };
 }
 
+/**
+ * The extra value a capped bonus returned **beyond the card's standing rates** —
+ * what to credit a card for a `CAP` offer without counting the base rate twice.
+ *
+ * `cardEarnings` already pays every leg at the card's best standing rate,
+ * including the spend a cap also covers, so only the bonus's *lift* belongs on
+ * top of it: the cap rate less whatever standing rate already applied, on the
+ * spend that actually counted under the cap. This is where the dedup has to
+ * live — `offerProgress` knows the offer but not the card's rates, and
+ * `cardEarnings` knows the rates but not the offer — so it is the one place
+ * holding both, exactly as `useCardValue` is.
+ *
+ * It reads against the same qualifying spend `offerProgress` reports
+ * (`progress.qualifyingCents`, floored, and `progress.earnedCents`), so the
+ * figure cannot drift from the bar on the offers list. The base earnings are
+ * computed leg by leg at `bestRateFor`, then scaled by how much of the
+ * qualifying spend the cap actually admitted — exact when the cap does not
+ * bite (the whole of the spend counts), a proportional estimate when it does
+ * and the mapped categories carry different standing rates, which is the
+ * page's declared "close, not exact" either way.
+ *
+ * Zero where the standing rate already matches or beats the bonus — the
+ * canonical "5% on groceries **and** a `CAP` for the $6k limit" modelling,
+ * where the 5% is the rate and the cap only says when the room runs out, so
+ * the lift is nothing. Only a `CAP` earns this way: a credit pays its own 100%
+ * and is counted as a credit, a target pays points rather than a rate on
+ * spending, and neither is read here.
+ */
+export function capBonusCents({ offer, progress, rates = [], transactions = [], today, valuations = {} }) {
+  if (offer.kind !== OFFER_KINDS.CAP) return 0;
+  const capEarnedCents = progress.earnedCents ?? 0;
+  if (capEarnedCents <= 0) return 0;
+
+  const start = offer.startDate;
+  const end = offer.endDate ?? null;
+  const through = end != null && end < today ? end : today;
+
+  // The same legs `offerProgress` counts: this card's spending, in the window,
+  // matching the offer's mapping. The sum is order-independent, so it equals
+  // that hook's pre-floor running total and `max(0, …)` its `qualifyingCents`.
+  let qualifyingCents = 0;
+  let baseValueCents = 0;
+  for (const transaction of transactions) {
+    if (transaction.accountId !== offer.accountId) continue;
+    if (transaction.date == null || transaction.date < start || transaction.date > through) continue;
+    for (const leg of spendingLegs(transaction)) {
+      if (!legMatches(offer, transaction.payeeId ?? null, leg.budgetId)) continue;
+      qualifyingCents += leg.cents;
+      const rate = bestRateFor(rates, { payeeId: transaction.payeeId ?? null, budgetId: leg.budgetId }, valuations);
+      baseValueCents += (leg.cents * earnBps(rate, valuations)) / 10000;
+    }
+  }
+  if (qualifyingCents <= 0) return 0;
+
+  const admittedCents = Math.min(qualifyingCents, offer.limitCents);
+  const baseOnAdmittedCents = Math.round((baseValueCents * admittedCents) / qualifyingCents);
+  return Math.max(0, capEarnedCents - baseOnAdmittedCents);
+}
+
 const anniversary = (year, month, day) =>
   todayISO(new Date(year, month - 1, Math.min(day, new Date(year, month, 0).getDate())));
 

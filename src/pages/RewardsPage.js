@@ -753,8 +753,12 @@ export default function RewardsPage() {
               <p className="border-t border-edge px-4 py-3 font-sans text-row text-chalk">
                 {`Across ${cardValue.rows.length} ${cardValue.rows.length === 1 ? "card" : "cards"}: `}
                 {`${formatCents(cardValue.totals.annualFeeCents)} of fees, `}
-                {`${formatCents(cardValue.totals.creditsUsedCents)} of credits used and `}
-                {`${formatCents(cardValue.totals.earnedValueCents)} of rewards earned — `}
+                {`${formatCents(cardValue.totals.creditsUsedCents)} of credits used`}
+                {cardValue.totals.bonusValueCents > 0
+                  ? `, ${formatCents(cardValue.totals.earnedValueCents)} of rewards earned and ${formatCents(
+                      cardValue.totals.bonusValueCents
+                    )} from bonus offers — `
+                  : ` and ${formatCents(cardValue.totals.earnedValueCents)} of rewards earned — `}
                 <span
                   className={
                     cardValue.totals.netCents >= 0 ? "font-medium text-verdant" : "font-medium text-vermilion-ink"
@@ -768,9 +772,10 @@ export default function RewardsPage() {
               </p>
               <p className="border-t border-edge px-4 py-3 font-sans text-row text-chalk-soft">
                 Counted over each card's own fee year from your register, at the rates you entered,
-                with points valued at your own figure. Your card decides what qualifies by the kind
-                of shop, so treat these as close, not exact — and a credit you have not spent is
-                money the fee already paid for.
+                with points valued at your own figure. A bonus offer above adds only what it earns
+                over those rates, and a spending target once you have met it. Your card decides what
+                qualifies by the kind of shop, so treat these as close, not exact — and a credit you
+                have not spent is money the fee already paid for.
               </p>
             </>
           )}

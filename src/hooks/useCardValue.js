@@ -8,6 +8,7 @@ import useCardOffers from "./useCardOffers";
 import {
   OFFER_KINDS,
   OFFER_STATUS,
+  capBonusCents,
   cardEarnings,
   earnBps,
   feeYearWindow,
@@ -26,7 +27,8 @@ import {
  *   1. **Which card to reach for** for a given kind of spending — `choices`,
  *      every card that claims a rate on it, ranked by what it returns.
  *   2. **Whether a card is worth keeping** — one row per card: the fee, the
- *      credits used against it, the rewards its spending earned, and the net.
+ *      credits used against it, the rewards its spending earned, the bonus
+ *      offers it won on top of those rates, and the net of all four.
  *
  * The join is unavoidably cross-store, and this is where it belongs rather than
  * in any provider: the rewards store knows what a card promises, the ledger
@@ -51,9 +53,16 @@ import {
  * counting it.
  *
  * The window is **the fee year** (`feeYearWindow`), because the fee is what the
- * earnings and credits are being weighed against. Credits are read off
- * `useCardOffers`' rows rather than recomputed, so the figure on the card's row
- * and the figure on the offer's bar are the same figure.
+ * earnings and credits are being weighed against. Credits and bonuses are read
+ * off `useCardOffers`' rows rather than recomputed, so the figure on the card's
+ * row and the figure on the offer's bar are the same figure.
+ *
+ * **A bonus offer is value on top of the standing rates, counted once.** A
+ * capped bonus (a rotating 5% quarter) contributes only its *lift* over the
+ * rate `cardEarnings` already paid on that spend (`capBonusCents`), and a
+ * spending target contributes its bonus only once met — both reported as a
+ * `bonus` line and rolled into the net, the way a credit is, because the extra
+ * a bonus wins is part of whether the fee earned itself back.
  */
 export default function useCardValue(today) {
   const { cards, earnRates, valuations } = useRewards();
@@ -138,6 +147,36 @@ export default function useCardValue(today) {
           .reduce((sum, row) => sum + row.remainingCents, 0),
       };
 
+      // Bonus offers this fee year, in the same unit as everything else: a
+      // capped bonus's *lift* over the standing rate (`capBonusCents`, so the
+      // base it already earned in `earnings` is not counted twice), and a
+      // spending target's bonus once it has actually been met. Reported as its
+      // own line and rolled into the net — the extra back a bonus wins is part
+      // of whether the card paid for itself, the same as a credit is.
+      const bonusOffers = offerRows.filter(
+        (row) => row.offer.accountId === account.id && offerOverlaps(row.offer, feeYear)
+      );
+      const bonusRows = [];
+      for (const row of bonusOffers) {
+        if (row.offer.kind === OFFER_KINDS.CAP) {
+          const valueCents = capBonusCents({
+            offer: row.offer,
+            progress: row,
+            rates,
+            transactions,
+            today,
+            valuations,
+          });
+          if (valueCents > 0) bonusRows.push({ offer: row.offer, kind: OFFER_KINDS.CAP, valueCents });
+        } else if (row.offer.kind === OFFER_KINDS.TARGET && row.reached && (row.bonusValueCents ?? 0) > 0) {
+          bonusRows.push({ offer: row.offer, kind: OFFER_KINDS.TARGET, valueCents: row.bonusValueCents });
+        }
+      }
+      const bonus = {
+        rows: bonusRows,
+        valueCents: bonusRows.reduce((sum, row) => sum + row.valueCents, 0),
+      };
+
       return {
         account,
         accountId: account.id,
@@ -148,9 +187,10 @@ export default function useCardValue(today) {
         rates: rates.map(describeRate).sort((a, b) => b.bps - a.bps),
         earnings,
         credits,
+        bonus,
         /** Cash back the books already carry — never added to `earnings`. */
         postedBps: account.cashbackBps ?? null,
-        netCents: earnings.valueCents + credits.usedCents - (annualFeeCents ?? 0),
+        netCents: earnings.valueCents + credits.usedCents + bonus.valueCents - (annualFeeCents ?? 0),
       };
     });
 
@@ -214,6 +254,7 @@ export default function useCardValue(today) {
         earnedValueCents: sum.earnedValueCents + row.earnings.valueCents,
         earnedCashCents: sum.earnedCashCents + row.earnings.cashCents,
         earnedPointsValueCents: sum.earnedPointsValueCents + row.earnings.pointsValueCents,
+        bonusValueCents: sum.bonusValueCents + row.bonus.valueCents,
         netCents: sum.netCents + row.netCents,
       }),
       {
@@ -224,6 +265,7 @@ export default function useCardValue(today) {
         earnedValueCents: 0,
         earnedCashCents: 0,
         earnedPointsValueCents: 0,
+        bonusValueCents: 0,
         netCents: 0,
       }
     );

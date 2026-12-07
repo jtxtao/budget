@@ -4,6 +4,7 @@ import {
   OFFER_KINDS,
   OFFER_STATUS,
   bestRateFor,
+  capBonusCents,
   cardEarnings,
   earnBps,
   feeYearWindow,
@@ -438,6 +439,92 @@ describe("credits to use up", () => {
       const progress = offerProgress(cap, [], "2026-10-08");
       expect(progress.qualifyingCents).toBe(0);
     });
+  });
+});
+
+describe("a capped bonus's lift over the standing rates", () => {
+  const CARD = "card";
+  const baseRate = (rateBps, extra = {}) => ({
+    id: `base-${rateBps}`,
+    accountId: CARD,
+    mode: EARN_MODES.CASHBACK,
+    rateBps,
+    programId: null,
+    pointsPer100Dollars: null,
+    allSpending: false,
+    budgetIds: [],
+    payeeIds: [],
+    ...extra,
+  });
+  const cap = (extra = {}) => ({
+    id: "cap",
+    name: "5% on dining",
+    kind: OFFER_KINDS.CAP,
+    accountId: CARD,
+    startDate: "2026-10-01",
+    endDate: "2026-12-31",
+    limitCents: 100000,
+    allSpending: false,
+    budgetIds: ["dining"],
+    payeeIds: [],
+    rateBps: 500,
+    bonusPoints: null,
+    programId: null,
+    ...extra,
+  });
+  const out = (id, amountCents, budgetId, kind = "outflow") => ({
+    id,
+    kind,
+    date: "2026-10-05",
+    amountCents,
+    budgetId,
+    accountId: CARD,
+    payeeId: null,
+    splits: null,
+  });
+  const today = "2026-11-01";
+  const lift = (offer, rates, transactions) =>
+    capBonusCents({ offer, progress: offerProgress(offer, transactions, today), rates, transactions, today });
+
+  test("only the bonus above the base rate is counted, not the whole bonus", () => {
+    // $300 dining at 5% is $15; the card's 1% everything-else rate already
+    // earned $3 of it in `cardEarnings`, so the lift is the other $12.
+    const offer = cap();
+    const txns = [out("a", 30000, "dining")];
+    expect(offerProgress(offer, txns, today).earnedCents).toBe(1500);
+    expect(lift(offer, [baseRate(100, { allSpending: true })], txns)).toBe(1200);
+  });
+
+  test("a standing rate that already matches the bonus leaves no lift", () => {
+    // "5% on dining" modelled as a 5% rate plus a CAP for the limit: the rate
+    // earned the whole 5%, so the cap only says when the room runs out.
+    const offer = cap();
+    const txns = [out("a", 30000, "dining")];
+    expect(lift(offer, [baseRate(500, { budgetIds: ["dining"] })], txns)).toBe(0);
+  });
+
+  test("past the cap, the base it displaces is only the admitted spend", () => {
+    // $300 dining, cap $100: the bonus earns 5% of $100 = $5, and the 1% base
+    // it displaces is 1% of that same $100 = $1, so the lift is $4.
+    const offer = cap({ limitCents: 10000 });
+    const txns = [out("a", 30000, "dining")];
+    expect(offerProgress(offer, txns, today).earnedCents).toBe(500);
+    expect(lift(offer, [baseRate(100, { allSpending: true })], txns)).toBe(400);
+  });
+
+  test("a refund inside the window comes off the lift, the way it comes off earnings", () => {
+    const offer = cap();
+    const txns = [out("a", 30000, "dining"), out("b", 10000, "dining", "inflow")];
+    // $200 net dining at 5% is $10, less 1% base on $200 = $2 → $8.
+    expect(lift(offer, [baseRate(100, { allSpending: true })], txns)).toBe(800);
+  });
+
+  test("a target and a credit earn no lift — only a cap does", () => {
+    const txns = [out("a", 30000, "dining")];
+    const target = cap({ kind: OFFER_KINDS.TARGET, rateBps: null });
+    const credit = cap({ kind: OFFER_KINDS.CREDIT });
+    expect(lift(target, [baseRate(100, { allSpending: true })], txns)).toBe(0);
+    expect(lift(credit, [baseRate(100, { allSpending: true })], txns)).toBe(0);
   });
 });
 

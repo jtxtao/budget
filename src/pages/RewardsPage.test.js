@@ -455,6 +455,58 @@ describe("card offers", () => {
     expect(stored2[1]).toMatchObject({ progressSource: "manual", usedCents: null });
   });
 
+  test("a bonus offer lifts the card's value above its standing rate", () => {
+    // $300 of dining on the card, a 1% base rate on everything, and a 5% dining
+    // bonus. The base earns $3; the bonus's lift is the other 4%, $12 — shown
+    // on its own line and folded into what the card is worth this year, $15.
+    seedBooks([out("dinner", 30000, "dining")]);
+    localStorage.setItem(
+      "rewardsEarnRates",
+      JSON.stringify([
+        {
+          id: "base",
+          accountId: "card",
+          mode: "cashback",
+          programId: null,
+          rateBps: 100,
+          pointsPer100Dollars: null,
+          allSpending: true,
+          budgetIds: [],
+          payeeIds: [],
+        },
+      ])
+    );
+    localStorage.setItem(
+      "rewardsOffers",
+      JSON.stringify([
+        {
+          id: "o1",
+          name: "5% on dining",
+          kind: "cap",
+          accountId: "card",
+          startDate: monthStart,
+          endDate: null,
+          limitCents: 100000,
+          allSpending: false,
+          budgetIds: ["dining"],
+          payeeIds: [],
+          rateBps: 500,
+          bonusPoints: null,
+          programId: null,
+          progressSource: "ledger",
+          usedCents: null,
+        },
+      ])
+    );
+    renderPage();
+
+    const card = screen.getByRole("heading", { name: "Sapphire" }).closest("li");
+    expect(within(card).getByText("Rewards earned").nextElementSibling).toHaveTextContent("$3");
+    expect(card).toHaveTextContent("$12 from bonus offer");
+    // No fee, so the headline is simply what the card is worth — base plus lift.
+    expect(within(card).getByText("Worth this year").nextElementSibling).toHaveTextContent("$15");
+  });
+
   describe("what each card earns", () => {
     const rate = (name) => form(name);
 
