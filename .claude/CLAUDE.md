@@ -17,6 +17,7 @@ This file is the orientation and the rules that bite everywhere. **Each companio
 | **`ACCOUNTS.md`** | touching auth, sync, or storage scoping |
 | **`DESKTOP_APP.md`** | touching the Electron shell, the books file, or packaging |
 | **`ASSISTANT.md`** | touching "Ask" |
+| **`MCP.md`** | touching the MCP server (`src/mcp/`, `mcp/`), or adding a cross-store hook |
 
 Plans, not descriptions of what exists: `LIFE_EVENTS.md`, `END_TO_END_ENCRYPTION.md`, `LOANS.md`.
 
@@ -31,6 +32,7 @@ Run from the repo root.
 - `npm run desktop:build` — packaged into `dist/win-unpacked` (etc.), no installer
 - `npm run desktop:dist` — the installer for the platform you are on
 - `npm run shell-config` — regenerate `electron/shell-config.json` alone; the three above already do
+- `npm run mcp:build` — bundle the read-only MCP server into `mcp/dist/server.cjs`; `mcp:smoke` builds and drives it over stdio; `mcp:pack` makes the Claude Desktop extension
 
 No lint script; CRA's ESLint (`react-app`) runs during `npm start` / `npm test`. Credentials live in `.env.local` (gitignored; copy `.env.example`). `supabase/schema.sql` is the whole server side and is idempotent. `node buildResources/makeIcon.js` redraws the icon from the palette; output is committed, so run it when a colour moves.
 

@@ -364,4 +364,18 @@ function flush() {
   return writeNow();
 }
 
-module.exports = { load, snapshot, write, remove, flush, booksPath, FILE_SCHEMA };
+// `documentsIn` and the two names are exported for `src/mcp/booksSource.js`,
+// which reads this same file from outside the shell and must read it the same
+// way — a second copy of either rule would eventually disagree with this one.
+module.exports = {
+  load,
+  snapshot,
+  write,
+  remove,
+  flush,
+  booksPath,
+  documentsIn,
+  FILE_APP,
+  FILE_SCHEMA,
+  LEGACY_APP_DIR,
+};

@@ -1,0 +1,7 @@
+# The extension carries the bundle and its manifest, nothing else: the sources
+# beside it import ../src, which is not in the package.
+index.js
+build.js
+smoke.js
+supabaseStub.js
+*.mcpb

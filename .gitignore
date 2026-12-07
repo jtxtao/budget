@@ -26,6 +26,9 @@ yarn-error.log*
 /dist
 electron/shell-config.json
 
+# mcp server bundle and extension
+/mcp/dist
+
 # vercel
 .vercel
 

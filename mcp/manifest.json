@@ -1,0 +1,34 @@
+{
+  "manifest_version": "0.2",
+  "name": "canopy-budget",
+  "display_name": "Canopy Budget",
+  "version": "0.1.0",
+  "description": "Read-only access to your Canopy Budget books, so Claude can analyse spending, envelopes, net worth and trends.",
+  "long_description": "Reads the books file the Canopy Budget desktop app keeps on this computer (or an exported books file) and answers with the app's own calculations: envelopes, the spending report, category trends, payees, net worth, savings goals, the emergency fund, loans, retirement, giving, card rewards and upcoming bills. It never writes to the books and never contacts a server. Tool results — including amounts — are sent to Claude when Claude uses them.",
+  "author": { "name": "JT Tao" },
+  "server": {
+    "type": "node",
+    "entry_point": "dist/server.cjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/dist/server.cjs"],
+      "env": {
+        "CANOPY_BOOKS_PATH": "${user_config.books_path}"
+      }
+    }
+  },
+  "tools_generated": true,
+  "prompts_generated": true,
+  "user_config": {
+    "books_path": {
+      "type": "file",
+      "title": "Books file (optional)",
+      "description": "Leave blank to read the desktop app's own books. Choose a file to analyse an exported books file instead.",
+      "required": false
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": { "node": ">=18.0.0" }
+  }
+}

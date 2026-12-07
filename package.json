@@ -33,7 +33,10 @@
     "shell-config": "node electron/writeShellConfig.js",
     "desktop": "npm run shell-config -- development && concurrently -k -n cra,electron -c blue,magenta \"cross-env BROWSER=none node scripts/start.js\" \"wait-on http://localhost:3000 && cross-env ELECTRON_START_URL=http://localhost:3000 electron .\"",
     "desktop:build": "npm run shell-config && react-scripts build && electron-builder --dir",
-    "desktop:dist": "npm run shell-config && react-scripts build && electron-builder"
+    "desktop:dist": "npm run shell-config && react-scripts build && electron-builder",
+    "mcp:build": "node mcp/build.js",
+    "mcp:smoke": "node mcp/build.js && node mcp/smoke.js",
+    "mcp:pack": "node mcp/build.js && mcpb pack mcp mcp/dist/canopy-budget.mcpb"
   },
   "eslintConfig": {
     "extends": [
@@ -54,11 +57,14 @@
     ]
   },
   "devDependencies": {
+    "@anthropic-ai/mcpb": "^2.1.2",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "autoprefixer": "^10.5.4",
     "concurrently": "^10.0.5",
     "cross-env": "^10.1.0",
     "electron": "^44.4.5",
     "electron-builder": "^26.15.3",
+    "esbuild": "^0.28.2",
     "postcss": "^8.5.26",
     "tailwindcss": "^3.4.17",
     "wait-on": "^9.1.0"
