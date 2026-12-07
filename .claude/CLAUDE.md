@@ -40,7 +40,7 @@ Stated once here. Where a rule in a companion doc names one of these, this is it
 
 - **Inert but kept.** A reference to another store's record (a payee's `defaultBudgetId`, a schedule's `accountId`, an offer's `budgetIds`, `accountIds` anywhere, a life event's `propertyRef`) is **never validated against live records and nothing cascades into it**. A dangling id contributes nothing, resolved where it is read. This is what keeps the dependency graph one-way.
 - **Both answers kept.** Where a question has two legitimate answers (derived vs typed), both are stored and a `…Source` field says which is in force; the other is never cleared. Same for fields a cadence or kind does not currently read. Comparing them is the point, and a switch that destroyed what it switched away from could only be used once.
-- **Holds no money.** Stores of intentions, guesses and statements (`Schedules`, `SavingsGoals`, `Retirement`, `LifeEvents`, `Scenarios`, `Rewards`, `Donations`, `EmergencyFund`) are read by a hook or a page, never by the envelope or balance maths. Adding a record there moves no figure in the books.
+- **Holds no money.** Stores of intentions, guesses and statements (`Schedules`, `SavingsGoals`, `Retirement`, `LifeEvents`, `Scenarios`, `Rewards`, `Donations`, `EmergencyFund`, `SavedFilters`) are read by a hook or a page, never by the envelope or balance maths. Adding a record there moves no figure in the books.
 - **`{ ok, error }`.** Every mutator that can reject input returns it, and **callers must surface the error** — never close a modal as though the write succeeded. Batch mutators validate the **whole batch before writing any of it**.
 - **Blank vs zero.** A blank is a question left open; zero is an answer. Where both are meaningful (a balance snapshot, a goal, a rate) blank **removes the record** rather than storing zero.
 - **Nothing is invented.** No migration backfills a decision nobody made — no date on an undated record, no repair of an incoherent split.
@@ -80,11 +80,11 @@ Stated once here. Where a rule in a companion doc names one of these, this is it
 
 **The dashboard and the register cut the same books along different axes.** What each *envelope* holds is answered once, on the dashboard, by `CategoryLedgerTable`. What *happened*, line by line, is the register. The one envelope figure on the register is what is left to assign. **Do not put a grid of envelope cards back on `/transactions`.**
 
-## State: seventeen providers in `src/contexts/AppProviders.js`
+## State: eighteen providers in `src/contexts/AppProviders.js`
 
 Add stores there, not in `index.js`. IDs are generated with `uuid` v4 **in the context**, never in form components. Each context memoises its value. **Cross-store maths belongs in a hook, never in a provider.**
 
-`BooksKeyProvider` (`src/contexts/BooksKeyContext.js`) does not join this count: it wraps `AppProviders` from outside, in `index.js`, alongside `AuthProvider` and `SyncProvider` rather than among the seventeen stores. It holds the account's key record and the unwrapped master key, never a store's own data. **`ACCOUNTS.md` is the detail** — the key design (why envelope encryption, why two passwords, why the local cache stays plaintext, why receipts are in scope), the five layers in `index.js`, and the storage-key inventory.
+`BooksKeyProvider` (`src/contexts/BooksKeyContext.js`) does not join this count: it wraps `AppProviders` from outside, in `index.js`, alongside `AuthProvider` and `SyncProvider` rather than among the eighteen stores. It holds the account's key record and the unwrapped master key, never a store's own data. **`ACCOUNTS.md` is the detail** — the key design (why envelope encryption, why two passwords, why the local cache stays plaintext, why receipts are in scope), the five layers in `index.js`, and the storage-key inventory.
 
 The stores: `Transactions`, `Payees`, `Schedules`, `EmergencyFund`, `Assignments`, `Budgets`, `Accounts`, `IncomePlan`, `PaySchedule`, `Retirement`, `Donations`, `LifeEvents`, `Scenarios`, `Rewards`, `SavingsGoals`, `SavingsGoalAssignments`, `Loans`. **`STORES.md` is the field-by-field detail.**
 

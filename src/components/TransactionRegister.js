@@ -79,23 +79,40 @@ import { amountAtRest, amountEditing, formatCents, formatDateMedium, formatPerio
 // whatever happened to be typed in it would not be one. Each is sized to what
 // the column actually holds: a date, a category name, an account name, a figure.
 // Description names no width and so takes whatever is left.
-const COLUMNS = [
+//
+// **The columns are the same list on every row, with one exception: the running
+// balance and the Account cell trade places.** A running balance only means
+// anything against one account — a column mixing a current account and a credit
+// card is a column of nothing — so it is drawn only when the rows are one
+// account's, which is also the one case where the Account cell repeats on every
+// row what the filter already says once. The two cannot both be on the grid at
+// the widths the layout is sized to, so the cost is stated rather than worked
+// around: while the balance is on, a transfer's two accounts cannot be re-pointed
+// where they sit, and clearing the account filter brings them back.
+//
+// The balance goes at the **far right**, after the amount, because that is where
+// a chequebook stub carries it and where the eye adds down.
+const columnsFor = (showBalance) => [
   // Two fields in one column, which is the transfer's own precedent applied
   // again: the fixed columns have to stay inside the container. The
   // payee leads because it identifies the row; the note is the mark after it.
   { key: "payee", label: "Payee & note" },
   { key: "date", label: "Date", width: "w-36" },
   { key: "budgetId", label: "Category", width: "w-40" },
-  { key: "accountId", label: "Account", width: "w-36" },
+  ...(showBalance ? [] : [{ key: "accountId", label: "Account", width: "w-36" }]),
   { key: "amount", label: "Amount", width: "w-40", numeric: true },
+  ...(showBalance ? [{ key: "balance", label: "Balance", width: "w-32", numeric: true }] : []),
 ];
 
 // Everything to the left of the amount column, which is what a subtotal
-// label spans. Derived rather than written as a number, so reordering the list
-// above cannot leave a stale colspan behind.
-const LEAD_SPAN = COLUMNS.findIndex((column) => column.numeric);
-// The remove button has a column of its own with no heading.
-const FULL_SPAN = COLUMNS.length + 1;
+// label spans, and everything to the right of it, which a subtotal has nothing
+// to say about. Derived rather than written as numbers, so reordering the list
+// above cannot leave a stale colspan behind. The remove button has a column of
+// its own with no heading, and is in the second count.
+const spansOf = (columns) => {
+  const lead = columns.findIndex((column) => column.numeric);
+  return { lead, trail: columns.length - lead, full: columns.length + 1 };
+};
 
 const rowBg = (index) => (index % 2 === 0 ? "bg-sheet" : "bg-sheet-alt");
 
@@ -339,6 +356,9 @@ function RegisterRow({
   payeeById,
   inside,
   error,
+  spans,
+  showBalance,
+  balanceCents,
   onCommit,
   onPayeeCommit,
   onDelete,
@@ -579,40 +599,60 @@ function RegisterRow({
             </span>
           )}
         </td>
-        {/* Both ends of a transfer live here, stacked, rather than in a column of
-            their own: another fixed width would push the grid past its container
-            at 768px, and the two are one answer read top to bottom. */}
-        <td data-label="Account" className="px-3 py-1">
-          <AccountSelect
-            value={transaction.accountId}
-            label={transfer ? `Transferred from, for ${label}` : `Account of ${label}`}
-            offered={offered}
-            accounts={accounts}
-            index={index}
-            onChange={(accountId) => onCommit(transaction, { accountId })}
-          />
-          {transfer && (
-            <div className="flex items-baseline gap-1">
-              <span aria-hidden="true" className="font-mono text-row text-ink-soft">
-                →
-              </span>
-              <AccountSelect
-                value={transaction.toAccountId}
-                label={`Transferred to, for ${label}`}
-                offered={active.filter((account) => account.id !== transaction.accountId)}
-                accounts={accounts}
-                index={index}
-                onChange={(toAccountId) => onCommit(transaction, { toAccountId })}
-              />
-            </div>
-          )}
-        </td>
+        {!showBalance && (
+          <>
+          {/* Both ends of a transfer live here, stacked, rather than in a column of
+              their own: another fixed width would push the grid past its container
+              at 768px, and the two are one answer read top to bottom. */}
+          <td data-label="Account" className="px-3 py-1">
+            <AccountSelect
+              value={transaction.accountId}
+              label={transfer ? `Transferred from, for ${label}` : `Account of ${label}`}
+              offered={offered}
+              accounts={accounts}
+              index={index}
+              onChange={(accountId) => onCommit(transaction, { accountId })}
+            />
+            {transfer && (
+              <div className="flex items-baseline gap-1">
+                <span aria-hidden="true" className="font-mono text-row text-ink-soft">
+                  →
+                </span>
+                <AccountSelect
+                  value={transaction.toAccountId}
+                  label={`Transferred to, for ${label}`}
+                  offered={active.filter((account) => account.id !== transaction.accountId)}
+                  accounts={accounts}
+                  index={index}
+                  onChange={(toAccountId) => onCommit(transaction, { toAccountId })}
+                />
+              </div>
+            )}
+          </td>
+          </>
+        )}
         <AmountCell
           transaction={transaction}
           label={label}
           onCommit={onCommit}
           onSplit={onSplit}
         />
+        {showBalance && (
+          <td data-label="Balance" className="px-3 py-1 text-right">
+            {/* Signed, like every balance here: a card goes more negative as it
+                is spent on, and the row says so. A row the account never
+                touched has none — a dash rather than a zero, which would be an
+                answer. */}
+            <span
+              className={`font-mono text-row tabular-nums ${
+                balanceCents == null ? "text-ink-soft" : balanceCents < 0 ? "text-vermilion-ink" : "text-ink"
+              }`}
+            >
+              <span className="sr-only">Balance after {label}: </span>
+              {balanceCents == null ? "—" : formatCents(balanceCents)}
+            </span>
+          </td>
+        )}
         <td data-action="remove" className="px-1 py-1 text-right">
           <Button
             type="button"
@@ -642,7 +682,7 @@ function RegisterRow({
           change the width of a column the eye is reading down. */}
       {error && (
         <tr className={rowBg(index)}>
-          <td colSpan={FULL_SPAN} className="px-3 pb-2">
+          <td colSpan={spans.full} className="px-3 pb-2">
             <p role="alert" className="font-sans text-row text-vermilion-ink">
               {error}
             </p>
@@ -654,12 +694,12 @@ function RegisterRow({
 }
 
 /** A subtotal band across the sheet, on the same shade the group bands use. */
-function Band({ name, totals }) {
+function Band({ name, totals, spans }) {
   return (
     <tr className="bg-band">
       <th
         scope="colgroup"
-        colSpan={LEAD_SPAN}
+        colSpan={spans.lead}
         className="px-3 py-1.5 text-left text-label uppercase text-ink"
       >
         {name}
@@ -667,16 +707,19 @@ function Band({ name, totals }) {
       <td className="whitespace-nowrap px-3 py-1.5 text-right font-mono text-label tabular-nums">
         <FlowTotals totals={totals} />
       </td>
-      <td />
+      {/* Nothing under the balance either: a running balance is a figure about
+          one row, not a sum of the rows above it, so a total there would be the
+          one number on the grid that means nothing. */}
+      <td colSpan={spans.trail} />
     </tr>
   );
 }
 
 /** A full-width divider showing when this account was last reconciled. */
-function ReconciliationMarker({ date }) {
+function ReconciliationMarker({ date, spans }) {
   return (
     <tr className="bg-band">
-      <td colSpan={FULL_SPAN} className="px-3 py-1.5">
+      <td colSpan={spans.full} className="px-3 py-1.5">
         <div className="flex items-center gap-2 text-label uppercase text-ink">
           <svg
             viewBox="0 0 16 16"
@@ -706,6 +749,7 @@ export default function TransactionRegister({
   payees,
   payeeById,
   reconciledOn = null,
+  balances = null,
   onChange,
   onPayeeChange,
   onDelete,
@@ -744,6 +788,12 @@ export default function TransactionRegister({
   // whole grid rather than per row.
   const inside = insideBudget(accounts);
 
+  // `balances` is the running balance of one account, keyed by transaction id —
+  // `runningBalances` — and is null whenever the rows are not one account's.
+  const showBalance = balances != null;
+  const columns = columnsFor(showBalance);
+  const spans = spansOf(columns);
+
   const dated = transactions.filter((transaction) => transaction.date != null);
   const undated = transactions.filter((transaction) => transaction.date == null);
   const totals = totalsOf(period == null ? transactions : dated);
@@ -764,6 +814,9 @@ export default function TransactionRegister({
         payeeById={payeeById}
         inside={inside}
         error={error?.id === transaction.id ? error.message : null}
+        spans={spans}
+        showBalance={showBalance}
+        balanceCents={balances?.get(transaction.id) ?? null}
         onCommit={commit}
         onPayeeCommit={commitPayee}
         onDelete={onDelete}
@@ -786,7 +839,7 @@ export default function TransactionRegister({
     return (
       <>
         {rowsFor(after)}
-        <ReconciliationMarker date={reconciledOn} />
+        <ReconciliationMarker date={reconciledOn} spans={spans} />
         {rowsFor(beforeAndOn)}
       </>
     );
@@ -817,7 +870,7 @@ export default function TransactionRegister({
           <table className="reflow w-full table-fixed border-collapse">
             <thead>
               <tr className="bg-panel-raised">
-                {COLUMNS.map((column) => (
+                {columns.map((column) => (
                   <th
                     key={column.key}
                     scope="col"
@@ -841,7 +894,7 @@ export default function TransactionRegister({
                 vanishing from all of them. */}
             {undated.length > 0 && (
               <tbody>
-                <Band name="Undated" totals={totalsOf(undated)} />
+                <Band name="Undated" totals={totalsOf(undated)} spans={spans} />
                 {rowsFor(undated)}
               </tbody>
             )}
@@ -852,7 +905,7 @@ export default function TransactionRegister({
               <tr className="bg-panel-raised">
                 <th
                   scope="row"
-                  colSpan={FULL_SPAN}
+                  colSpan={spans.full}
                   className="px-3 py-2 text-left text-label uppercase text-chalk"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

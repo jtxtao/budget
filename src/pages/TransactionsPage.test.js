@@ -100,14 +100,19 @@ describe("finding transactions", () => {
     id, name: id, type: "asset", scope: "on-budget", assetClass: "Cash",
     openingBalanceCents: 0, openingDate: null, reconciledOn: null, ...fields,
   });
+  // The facets that fold away sit behind one button, which says how many are in
+  // force; a chip is a toggle in the fieldset its facet is named for.
+  const openFilters = () => fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+  const chip = (group, name) =>
+    within(screen.getByRole("group", { name: group })).getByRole("button", { name });
   const visibleNotes = () => screen.queryAllByRole("textbox")
     .map((input) => input.getAttribute("aria-label"))
     .filter((label) => label?.startsWith("Note on "));
 
   test.each([
-    ["View transactions for account: Everyday", "Account", "acc1"],
-    ["Groceries transactions", "Category", "b1"],
-  ])("the dashboard shortcut %s opens the full history", (linkName, filterName, value) => {
+    ["View transactions for account: Everyday", "Accounts", "Everyday"],
+    ["Groceries transactions", "Categories", "Groceries"],
+  ])("the dashboard shortcut %s opens the full history", (linkName, group, chipName) => {
     seed({ transactions: [transaction("Older", { date: `${addMonths(PERIOD, -2)}-04` })] });
     localStorage.setItem("dashboardBudgetExplainerDismissed", "true");
     render(
@@ -122,7 +127,11 @@ describe("finding transactions", () => {
     );
     fireEvent.click(screen.getByRole("link", { name: linkName }));
     expect(screen.getByRole("heading", { name: "Transactions" })).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: filterName })).toHaveValue(value);
+    // One condition in force, said on the button rather than left for the eye to
+    // find among the chips.
+    expect(screen.getByRole("button", { name: "Filters (1)" })).toBeInTheDocument();
+    openFilters();
+    expect(chip(group, chipName)).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "All dates" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByLabelText("Note on Older")).toBeInTheDocument();
   });
@@ -150,11 +159,13 @@ describe("finding transactions", () => {
       ],
     });
     renderPage("/transactions?account=acc2&dates=all");
-    expect(screen.getByRole("combobox", { name: "Account" })).toHaveValue("acc2");
-    expect(screen.getByRole("option", { name: "acc2 (archived)" })).toBeInTheDocument();
+    openFilters();
+    expect(chip("Accounts", "acc2 (archived)")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByLabelText("Note on Purchase")).toBeInTheDocument();
-    expect(screen.getByLabelText("Transferred to, for Incoming")).toBeInTheDocument();
-    expect(screen.getByLabelText("Transferred from, for Outgoing")).toBeInTheDocument();
+    // Found by their notes: with one account on screen its running balance takes
+    // the Account cell's place, which is where a transfer's two ends are drawn.
+    expect(screen.getByLabelText("Note on Incoming")).toBeInTheDocument();
+    expect(screen.getByLabelText("Note on Outgoing")).toBeInTheDocument();
     expect(screen.queryByLabelText("Note on Unrelated")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Note on Former transfer")).not.toBeInTheDocument();
   });
@@ -181,13 +192,14 @@ describe("finding transactions", () => {
     expect(screen.queryByLabelText("Note on Stale category")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Transferred to, for Internal")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Transferred to, for Withdrawal")).not.toBeInTheDocument();
-    fireEvent.change(screen.getByRole("combobox", { name: "Account" }), { target: { value: "acc1" } });
+    openFilters();
+    fireEvent.click(chip("Accounts", "acc1"));
     expect(screen.queryByLabelText("Note on Other account")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Go back" }));
-    expect(screen.getByRole("combobox", { name: "Account" })).toHaveValue("acc1");
-    expect(screen.getByRole("combobox", { name: "Category" })).toHaveValue("b1");
+    expect(chip("Accounts", "acc1")).toHaveAttribute("aria-pressed", "true");
+    expect(chip("Categories", "Groceries")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("status")).toHaveTextContent("Matching split transactions show their full amount.");
   });
 
@@ -196,7 +208,7 @@ describe("finding transactions", () => {
     renderPage("/transactions?category=b2&dates=all");
     expect(screen.getByText("No transactions match these filters.", { exact: false })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Matching split transactions show their full amount.");
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(screen.getByLabelText("Note on Trader Joe's")).toBeInTheDocument();
   });
 });
@@ -724,3 +736,280 @@ describe("naming a payee on a row", () => {
   });
 });
 
+/**
+ * The bar, scoped — a chip reading "#road" and a row's own Remove button both
+ * answer to the same text, so every query for a facet is made inside the
+ * section rather than across the page.
+ */
+const filters = () => within(screen.getByRole("region", { name: "Search and filter" }));
+const search = () => screen.getByRole("searchbox", { name: "Search the register" });
+const type = (value) => fireEvent.change(search(), { target: { value } });
+const openFacets = () => fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+
+describe("searching the register", () => {
+  test("a search narrows the register", () => {
+    seed();
+    renderPage();
+
+    type("paycheck");
+
+    expect(screen.getByLabelText("Note on Paycheck")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Note on Trader Joe's")).not.toBeInTheDocument();
+  });
+
+  test("the amount is searchable, because that is how a statement is reconciled", () => {
+    seed();
+    renderPage();
+
+    type("78.40");
+
+    expect(screen.getByLabelText("Note on Trader Joe's")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Note on Paycheck")).not.toBeInTheDocument();
+  });
+
+  test("a search reaches the whole ledger once the window says all dates", () => {
+    const previous = addMonths(PERIOD, -3);
+    seed({
+      transactions: [
+        {
+          id: "t5",
+          kind: TRANSACTION_KINDS.OUTFLOW,
+          description: "Costco",
+          amountCents: 12400,
+          date: `${previous}-14`,
+          accountId: "acc1",
+          budgetId: "b1",
+        },
+      ],
+    });
+    renderPage();
+
+    // The month on screen has nothing in it, which is the whole reason the
+    // window is a control: a search bounded by the month cannot find the receipt
+    // from the spring.
+    type("costco");
+    expect(screen.queryByLabelText("Note on Costco")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "All dates" }));
+
+    expect(screen.getByLabelText("Note on Costco")).toBeInTheDocument();
+  });
+
+  test("a category and a tag narrow together", () => {
+    seed({
+      transactions: [
+        {
+          id: "t5",
+          kind: TRANSACTION_KINDS.OUTFLOW,
+          description: "Fuel up #road",
+          amountCents: 5000,
+          date: `${PERIOD}-03`,
+          accountId: "acc1",
+          budgetId: "b2",
+        },
+        {
+          id: "t6",
+          kind: TRANSACTION_KINDS.OUTFLOW,
+          description: "Snacks #road",
+          amountCents: 800,
+          date: `${PERIOD}-03`,
+          accountId: "acc1",
+          budgetId: "b1",
+        },
+      ],
+    });
+    renderPage();
+
+    openFacets();
+    fireEvent.click(filters().getByRole("button", { name: "#road · 2" }));
+    expect(screen.getByLabelText("Note on Fuel up #road")).toBeInTheDocument();
+    expect(screen.getByLabelText("Note on Snacks #road")).toBeInTheDocument();
+
+    fireEvent.click(filters().getByRole("button", { name: "Fuel" }));
+    expect(screen.getByLabelText("Note on Fuel up #road")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Note on Snacks #road")).not.toBeInTheDocument();
+  });
+
+  test("the accounts and categories on screen are in the address, the rest are not", () => {
+    seed();
+    renderPage("/transactions?category=b1&category=b2");
+
+    // Two categories from one link, and the count on the button says so.
+    expect(screen.getByRole("button", { name: "Filters (2)" })).toBeInTheDocument();
+    openFacets();
+    expect(filters().getByRole("button", { name: "Groceries" })).toHaveAttribute("aria-pressed", "true");
+    expect(filters().getByRole("button", { name: "Fuel" })).toHaveAttribute("aria-pressed", "true");
+
+    // A typed search is a view of the moment: it narrows the rows without
+    // touching the address, so Back goes to the page that was left rather than
+    // through every keystroke.
+    type("paycheck");
+    fireEvent.click(screen.getByRole("button", { name: "Go back" }));
+    expect(search()).toHaveValue("paycheck");
+  });
+
+  test("income is reachable as the category that is none", () => {
+    seed();
+    renderPage();
+
+    openFacets();
+    fireEvent.click(filters().getByRole("button", { name: "No category — income" }));
+
+    expect(screen.getByLabelText("Note on Paycheck")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Note on Trader Joe's")).not.toBeInTheDocument();
+  });
+});
+
+describe("keeping a search", () => {
+  const saved = () => JSON.parse(localStorage.getItem("savedFilters"));
+
+  function keepItAs(name) {
+    fireEvent.click(screen.getByRole("button", { name: "Save this search" }));
+    fireEvent.change(screen.getByLabelText("Name for this search"), { target: { value: name } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  }
+
+  test("a named search is one click away afterwards", () => {
+    seed();
+    renderPage();
+
+    type("paycheck");
+    keepItAs("Pay");
+
+    // The filter itself is what is stored — the question, not a description of
+    // it — so it can be applied again without anything being interpreted.
+    expect(saved()).toEqual([
+      { id: expect.any(String), name: "Pay", filter: expect.objectContaining({ text: "paycheck" }) },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Clear$/ }));
+    expect(screen.getByLabelText("Note on Trader Joe's")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+    expect(screen.queryByLabelText("Note on Trader Joe's")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Note on Paycheck")).toBeInTheDocument();
+  });
+
+  test("a search restores the address facets it was saved with", () => {
+    seed();
+    renderPage("/transactions?category=b1&dates=all");
+
+    keepItAs("Groceries ever");
+    fireEvent.click(screen.getByRole("button", { name: /Clear$/ }));
+    expect(screen.getByRole("button", { name: "By month" })).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Groceries ever" }));
+
+    // Both halves of the filter come back — the window and the category are in
+    // the address, and a saved search moves the address with the rest.
+    expect(screen.getByRole("button", { name: "All dates" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Filters (1)" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Note on Paycheck")).not.toBeInTheDocument();
+  });
+
+  test("a clashing name is refused with the form still open on what was typed", () => {
+    seed();
+    renderPage();
+
+    type("paycheck");
+    keepItAs("Pay");
+    type("trader");
+    keepItAs("pay");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/already a filter called/i);
+    expect(screen.getByLabelText("Name for this search")).toHaveValue("pay");
+    expect(saved()).toHaveLength(1);
+  });
+
+  test("an applied search that has been edited offers to be updated, not saved twice", () => {
+    seed();
+    renderPage();
+
+    type("paycheck");
+    keepItAs("Pay");
+
+    // Kept exactly as it stands, so there is nothing left to save: the chip for
+    // it is pressed, and a second name for one question is not worth offering.
+    expect(screen.queryByRole("button", { name: "Save this search" })).not.toBeInTheDocument();
+
+    type("paycheck 2140");
+    fireEvent.click(screen.getByRole("button", { name: /Update/ }));
+
+    expect(saved()).toHaveLength(1);
+    expect(saved()[0]).toMatchObject({ name: "Pay", filter: { text: "paycheck 2140" } });
+  });
+
+  test("a search with nothing in it is not worth a name", () => {
+    seed();
+    renderPage();
+
+    // Nothing is saveable until something is in force, so the button is not even
+    // on screen — a chip that did nothing when clicked would be worse.
+    expect(screen.queryByRole("button", { name: "Save this search" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the running balance", () => {
+  function filterToTheAccount() {
+    openFacets();
+    fireEvent.click(filters().getByRole("button", { name: "Everyday" }));
+  }
+
+  test("takes the account column's place once the filter names one account", () => {
+    seed();
+    renderPage();
+
+    expect(screen.getByLabelText("Account of Trader Joe's")).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Balance" })).not.toBeInTheDocument();
+
+    filterToTheAccount();
+
+    // The two trade places: the account the filter names is not worth repeating
+    // on sixty rows, and the grid has no width for another column.
+    expect(screen.getByRole("columnheader", { name: "Balance" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Account of Trader Joe's")).not.toBeInTheDocument();
+  });
+
+  test("is the account's own running figure, in the books' order and not the screen's", () => {
+    seed();
+    renderPage();
+    filterToTheAccount();
+
+    // $2,000 opening, then the paycheque on the 9th, then the shop on the 11th —
+    // even though the register draws them the other way up.
+    const pay = within(screen.getByRole("row", { name: /Paycheck/ }));
+    expect(pay.getByText("$4,140")).toBeInTheDocument();
+    const shop = within(screen.getByRole("row", { name: /Trader Joe's/ }));
+    expect(shop.getByText("$4,061.60")).toBeInTheDocument();
+  });
+
+  test("a figure the filter hides does not change the figures it shows", () => {
+    seed();
+    renderPage();
+    filterToTheAccount();
+    type("trader");
+
+    // The balance is a property of the row and the account, not of the view —
+    // so narrowing to one row leaves it the number the statement will show.
+    const shop = within(screen.getByRole("row", { name: /Trader Joe's/ }));
+    expect(shop.getByText("$4,061.60")).toBeInTheDocument();
+  });
+
+  test("two accounts have no running balance to show", () => {
+    seed({
+      accounts: [
+        {
+          id: "acc1", name: "Everyday", type: "asset", scope: "on-budget", assetClass: "Cash",
+          openingBalanceCents: 200000, openingDate: null, reconciledOn: null,
+        },
+        {
+          id: "acc2", name: "Savings", type: "asset", scope: "on-budget", assetClass: "Cash",
+          openingBalanceCents: 0, openingDate: null, reconciledOn: null,
+        },
+      ],
+    });
+    renderPage("/transactions?account=acc1&account=acc2");
+
+    expect(screen.queryByRole("columnheader", { name: "Balance" })).not.toBeInTheDocument();
+  });
+});

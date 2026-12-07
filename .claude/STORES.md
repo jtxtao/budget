@@ -1,6 +1,6 @@
 # STORES.md
 
-The sixteen providers in `src/contexts/AppProviders.js`, field by field. `CLAUDE.md` carries the cascade order, the recurring conventions these rules lean on, and the envelope identity; this is the detail behind them. **Read this before changing a store's shape, its validation, or a cascade.**
+The eighteen providers in `src/contexts/AppProviders.js`, field by field. `CLAUDE.md` carries the cascade order, the recurring conventions these rules lean on, and the envelope identity; this is the detail behind them. **Read this before changing a store's shape, its validation, or a cascade.**
 
 ## `TransactionsContext`
 
@@ -338,9 +338,19 @@ A goal names **no transaction**, so nothing outside this pair deletes into or ou
 - **`whatIf` sits on the record** — a guess that holds no money, synced like everything else, read by the Loans page and nothing else. Clearing it (`EMPTY_WHAT_IF`) never touches the terms.
 - Validation through `toCents` / `toBps`: principal > 0, term 1–600 months, rate 0–`MAX_RATE_BPS`, a valid first-payment date, rate changes dated after it. **Coherence is not checked** — a typed payment below the first month's interest is reported on the page ("this never pays off"), not refused at the field, `RetirementContext`'s stance. **Whether the account is a liability is `AddLoanModal`'s check**, not the store's, since the store reads no other.
 
+## `SavedFiltersContext`
+
+`savedFilters`, one record per kept search of the register: `{ id, name, filter }`, the eighteenth store. The filter is exactly the object `src/domain/transactionFilter.js` describes and nothing else, which is the whole reason a saved search can exist — every facet is plain JSON, so what is stored is the **question itself** rather than a description of it, and `readFilter` is both the normaliser for one being saved and the migration for one read back.
+
+- **Holds no money.** Nothing derived from the books reads it, so saving a search moves no figure anywhere — the standing `Scenarios` has.
+- It names categories, accounts and tags **by id and inert but kept**: a filter whose category was deleted contributes nothing when it is applied, nothing cascades in, and clearing the dead id out would quietly turn a narrow search into a wide one. `null` in the category list is a real answer (income into the pool), not an absence.
+- Names are unique by their trimmed, case-folded form (`Scenarios`' rule: two searches called "Costco" are a list nobody can choose from). There is **no cap** — a saved filter costs a chip in a wrapping row.
+- A filter that **narrows nothing is refused**: it would be a chip that does nothing when it is clicked. `updateSavedFilter` restates one in place, which is what the bar's Update button sends once an applied search has been edited.
+- **A tag is not a field.** It is a reading of a row's note (`#holiday` typed into it), derived every time by `src/domain/tags.js`, so there is no `tags` array to disagree with the text and no migration for notes already written.
+
 ## Mutators that can reject input
 
-`addBudget`, `addTransaction`, `updateTransaction`, `addAccount`, `updateAccount`, `reconcileAccount`, `setAssignedAmount`, `setPeriodAssignments`, `moveBetweenBudgets`, `setBalance`, `setPeriodBalances`, `setBalanceHistory`, `setPaySchedule`, `setRetirementPlan`, `setEmergencyFund`, `addRecipient`, `updateRecipient`, `recordDonation`, `updateDonation`, `setGivingGoal`, `addSavingsGoal`, `updateSavingsGoal`, `recordGoalSpending`, `removeGoalSpending`, `setGoalArchived`, the savings-goal `setAssignedAmount` / `setPeriodAssignments`, and `addLoan`, `updateLoan`, `setLoanWhatIf` — all return `{ ok, error }`.
+`addBudget`, `addTransaction`, `updateTransaction`, `saveFilter`, `updateSavedFilter`, `renameSavedFilter`, `addAccount`, `updateAccount`, `reconcileAccount`, `setAssignedAmount`, `setPeriodAssignments`, `moveBetweenBudgets`, `setBalance`, `setPeriodBalances`, `setBalanceHistory`, `setPaySchedule`, `setRetirementPlan`, `setEmergencyFund`, `addRecipient`, `updateRecipient`, `recordDonation`, `updateDonation`, `setGivingGoal`, `addSavingsGoal`, `updateSavingsGoal`, `recordGoalSpending`, `removeGoalSpending`, `setGoalArchived`, the savings-goal `setAssignedAmount` / `setPeriodAssignments`, and `addLoan`, `updateLoan`, `setLoanWhatIf` — all return `{ ok, error }`.
 
 `deleteSavingsGoal` is the exception in that pair and deliberately so: a goal holds no money and nothing else names its id, so there is nothing a delete could be refused for. `deleteLoan` is the same — a loan holds no money and nothing references its id.
 

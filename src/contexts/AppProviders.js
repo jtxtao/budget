@@ -14,6 +14,7 @@ import { EmergencyFundProvider } from "./EmergencyFundContext";
 import { LifeEventsProvider } from "./LifeEventsContext";
 import { ScenariosProvider } from "./ScenariosContext";
 import { RewardsProvider } from "./RewardsContext";
+import { SavedFiltersProvider } from "./SavedFiltersContext";
 import { LoansProvider } from "./LoansContext";
 
 // Composes every store in one place so index.js and the tests wrap the app the
@@ -104,6 +105,12 @@ import { LoansProvider } from "./LoansContext";
 // collateral by id and inert but kept, and nothing deletes into it, so its
 // position here is free.
 //
+// SavedFilters is independent in both directions as well, and the eighteenth
+// store: a saved search names categories, accounts and tags by id and inert but
+// kept — the page resolves them, the store never reads them back — and nothing
+// cascades either way, so its position here is free. It holds no money: nothing
+// derived from the books reads it, so saving a search moves no figure anywhere.
+//
 // SavingsGoals is independent of every other store: a goal names no category,
 // no account, and no transaction, so nothing outside this pair deletes into or
 // out of it. SavingsGoalAssignments is the money-actually-put-in half of a
@@ -130,7 +137,9 @@ export default function AppProviders({ children }) {
                               <LifeEventsProvider>
                                 <ScenariosProvider>
                                   <RewardsProvider>
-                                    <LoansProvider>{children}</LoansProvider>
+                                    <LoansProvider>
+                                      <SavedFiltersProvider>{children}</SavedFiltersProvider>
+                                    </LoansProvider>
                                   </RewardsProvider>
                                 </ScenariosProvider>
                               </LifeEventsProvider>

@@ -86,6 +86,7 @@ export const STORE_KEYS = [
   "rewardsCards",
   "rewardsEarnRates",
   "loans",
+  "savedFilters",
 ];
 
 /**

@@ -281,9 +281,19 @@ body {
     grid-row: 2;
   }
 
+  /* Where one account's rows are on screen the running balance takes the
+     Account cell's place beside the amount, since the two are never drawn
+     together. */
+  table.reflow td[data-label="Balance"] {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: right;
+  }
+
   table.reflow tbody td[data-label="Date"],
   table.reflow tbody td[data-label="Category"],
-  table.reflow tbody td[data-label="Account"] {
+  table.reflow tbody td[data-label="Account"],
+  table.reflow tbody td[data-label="Balance"] {
     align-self: start;
   }
 
