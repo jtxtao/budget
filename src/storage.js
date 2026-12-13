@@ -433,11 +433,12 @@ export function writeKey(key, value) {
 
   try {
     backend.setItem(name, serialized);
-    return true;
   } catch {
     // Quota exceeded, storage disabled, or the shell refused the write.
     return false;
   }
+  announceBookWrite(key);
+  return true;
 }
 
 export function removeKey(key) {
@@ -445,6 +446,43 @@ export function removeKey(key) {
     backend.removeItem(scopedKey(key));
   } catch {
     /* nothing further we can do */
+    return;
+  }
+  announceBookWrite(key);
+}
+
+/**
+ * Being told that one of the books changed in this tab.
+ *
+ * For `booksMirror.js`, which keeps a copy of the books in a file outside the
+ * browser and has to know when to write it. **Here rather than in
+ * `useSyncedState`** because every way a document changes passes through
+ * `writeKey` / `removeKey` — a store's own write, a realtime row from another
+ * device (`restoreScope`), a restore from a file (`replaceScope`) — and a hook
+ * would see only the first of those.
+ *
+ * Only the books: a key outside `STORE_KEYS` ∪ `LEGACY_KEYS` (the outbox, the
+ * cached master key) is not announced, and a write of what was already there
+ * is not a write, so it is not announced either. The listener gets the scope
+ * the write landed in, which during `restoreScope` may not be the one in force
+ * a moment later. A listener that throws is its own problem, never the write's.
+ */
+const bookWriteListeners = new Set();
+
+export function subscribeBookWrites(listener) {
+  bookWriteListeners.add(listener);
+  return () => bookWriteListeners.delete(listener);
+}
+
+function announceBookWrite(key) {
+  if (bookWriteListeners.size === 0) return;
+  if (!STORE_KEYS.includes(key) && !LEGACY_KEYS.includes(key)) return;
+  for (const listener of bookWriteListeners) {
+    try {
+      listener({ scope, key });
+    } catch {
+      /* the write itself succeeded */
+    }
   }
 }
 

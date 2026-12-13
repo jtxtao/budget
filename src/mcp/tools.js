@@ -63,6 +63,8 @@ How the books work:
 - A transfer between two accounts inside the budget (e.g. paying a credit card) moves no budget money. A transfer from a budget account to an off-budget account (e.g. a 401(k)) is spending against its category; the reverse is income.
 - Account balances are derived from the ledger; net worth also uses balances the household typed in for off-budget holdings.
 
+How current the books are: every result carries "source.modifiedAt", when the books file was last written. The web version writes its copy whenever the books change and each time the app is opened, so a date well before today means the household has not opened the app, or has not exported, since then. If it is more than a day or two old, say once that the figures are as of that date and may be missing recent activity.
+
 Start with books_overview. Figures come from the app's own calculations, so they match what the household sees on screen; do not recompute them from raw transactions unless asked.`;
 
 /** One MCP prompt, for the review a household would otherwise ask piecemeal. */

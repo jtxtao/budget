@@ -2,6 +2,7 @@ import BalanceHistoryPanel from "../components/BalanceHistoryPanel";
 import Button from "../components/Button";
 import BooksEncryptionPanel from "../components/BooksEncryptionPanel";
 import BooksFilePanel from "../components/BooksFilePanel";
+import ClaudeCopyPanel from "../components/ClaudeCopyPanel";
 import DonationsTaxPanel from "../components/DonationsTaxPanel";
 import HouseholdPanel from "../components/HouseholdPanel";
 import PageHeader from "../components/PageHeader";
@@ -46,6 +47,7 @@ export default function SettingsPage() {
         <DonationsTaxPanel />
         <BalanceHistoryPanel />
         <BooksFilePanel />
+        <ClaudeCopyPanel />
         <BooksEncryptionPanel />
         <RewardsValuationsPanel />
         <HouseholdPanel />
