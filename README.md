@@ -60,6 +60,60 @@ wildcard CORS. Use these scripts instead of invoking `react-scripts start`
 directly. React Router 7's `react-router/dom` export has an explicit Jest mapping
 because CRA's older test resolver does not support that package export.
 
+## Claude (MCP server)
+
+`mcp/` is a local MCP server that lets Claude Desktop read your books and answer
+with the app's own calculations — envelopes, the spending report, net worth,
+goals and the rest. It is **read-only unless you switch on changes**; then
+Claude can also add, correct and delete transactions, add and change categories
+and accounts, and assign or move money, through the same rules the app's own
+forms use. `.claude/MCP.md` has the design.
+
+**As a Claude Desktop extension** (Node is supplied by Claude Desktop):
+
+```sh
+npm install
+npm run mcp:pack   # makes mcp/dist/canopy-budget.mcpb
+```
+
+Double-click `mcp/dist/canopy-budget.mcpb` to install it. In its settings,
+**Books file** can stay blank to use the desktop app's own books, or point at an
+exported books file; **Allow changes** is off by default.
+
+**Or by hand**, in `claude_desktop_config.json`, after `npm run mcp:build`:
+
+```json
+{
+  "mcpServers": {
+    "canopy-budget": {
+      "command": "node",
+      "args": ["C:\\path\\to\\budget\\mcp\\dist\\server.cjs"],
+      "env": { "CANOPY_ALLOW_WRITES": "true" }
+    }
+  }
+}
+```
+
+Leave `CANOPY_ALLOW_WRITES` out (or set it to `false`) for read-only. Set
+`CANOPY_BOOKS` to a file's path to use an exported books file instead of the
+desktop app's.
+
+When changes are on:
+
+- **Close the desktop app first.** It keeps the books in memory while it is open
+  and would write over a change made underneath it, so the server refuses until
+  it is closed. (A desktop build from before this was added cannot tell the
+  server it is open, so rebuild it — `npm run desktop:dist` — or just make sure
+  it is closed.)
+- **Every change is backed up first**, to `books.mcp-backups/` beside the books
+  file (the newest twenty are kept). To undo a change, close the app and copy a
+  backup over `books.json`.
+- Claude can preview any change with a dry run, and deletes need confirming.
+- Only the local books on this computer can be changed — not a signed-in
+  account's cached copy, and not the web app's "copy for Claude", which the
+  browser rewrites. For the web app, export the books, point `CANOPY_BOOKS` at
+  the export, and import it back afterwards.
+
 ## Current features — V0.2
 
 - Set custom categories [0.1]
