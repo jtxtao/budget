@@ -7,6 +7,12 @@
  * read-only, answers every one of them, keeps secrets in the file out of every
  * answer, leaves the file untouched, and carries no account-server code.
  *
+ * Then the same bundle with writes switched on (`writes()`): the write tools
+ * are listed and marked as such, a dry run and an unconfirmed delete leave the
+ * file alone, a real change lands in the file and is read back by the read
+ * tools, every other key in the file survives byte for byte, a backup is taken,
+ * and an open desktop app (a lock naming a live process) is refused.
+ *
  * Run by `npm run mcp:smoke` (which builds first). Exits non-zero on any
  * failure, naming it.
  */
@@ -132,7 +138,101 @@ async function main() {
   }
 
   assert.strictEqual(fs.statSync(file).mtimeMs, mtime, "the books file was modified");
+  console.log("MCP read-only smoke test passed.");
+
+  await writes();
   console.log("MCP smoke test passed.");
+}
+
+async function connect(file, env) {
+  const client = new Client({ name: "canopy-smoke", version: "0.0.0" });
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [server],
+      env: { ...process.env, CANOPY_BOOKS: file, ...env },
+      stderr: "inherit",
+    })
+  );
+  return client;
+}
+
+const json = (result) => JSON.parse(result.content[0].text);
+
+async function writes() {
+  const file = writeFixture();
+  const dir = path.dirname(file);
+  const original = JSON.parse(fs.readFileSync(file, "utf8")).data;
+  const client = await connect(file, { CANOPY_ALLOW_WRITES: "true" });
+
+  try {
+    const instructions = client.getInstructions() ?? "";
+    assert(!/Read-only|Nothing here can change/.test(instructions), "the instructions still say read-only");
+    assert(/dryRun/.test(instructions), "the write instructions are missing");
+
+    const { tools } = await client.listTools();
+    const writing = tools.filter((tool) => tool.annotations?.readOnlyHint === false);
+    assert(writing.length >= 10, `expected the write tools, got ${writing.length}`);
+    assert(writing.some((t) => t.name === "add_transaction"), "add_transaction is not listed");
+
+    const call = (name, args) => client.callTool({ name, arguments: { books: "local", ...args } });
+    const accountId = json(await call("list_accounts")).rows.find((r) => r.scope === "on-budget").accountId;
+    const budgetId = json(await call("list_categories")).categories[0].id;
+    const mtime = () => fs.statSync(file).mtimeMs;
+    const before = mtime();
+
+    const args = { kind: "outflow", amount: "12.34", accountId, budgetId, payee: "Smoke Test Shop" };
+    const preview = await call("add_transaction", { ...args, dryRun: true });
+    assert(!preview.isError, `the dry run failed: ${preview.content[0].text}`);
+    assert.strictEqual(json(preview).status, "preview");
+    assert.strictEqual(mtime(), before, "a dry run wrote the file");
+
+    // An account's cached books are never written, whatever is asked.
+    const synced = await client.callTool({
+      name: "add_transaction",
+      arguments: { ...args, books: "user-1111:house-2222" },
+    });
+    assert.strictEqual(synced.isError, true, "a synced account's cache was written");
+
+    const applied = await call("add_transaction", args);
+    assert(!applied.isError, `the write failed: ${applied.content[0].text}`);
+    const result = json(applied);
+    assert.strictEqual(result.status, "applied");
+    assert(result.backup && fs.existsSync(result.backup), "no backup was taken");
+    assert(!fs.readFileSync(result.backup, "utf8").includes("hb:user-1111"), "the backup copied an account cache");
+
+    const after = JSON.parse(fs.readFileSync(file, "utf8")).data;
+    for (const [key, value] of Object.entries(original)) {
+      if (key === "transactions" || key === "payees") continue;
+      assert.deepStrictEqual(after[key], value, `${key} changed though nothing asked it to`);
+    }
+    assert.strictEqual(after.transactions.length, original.transactions.length + 1, "the transaction did not land");
+    assert.strictEqual(after.booksKey, SECRET, "a secret in the file was lost");
+
+    const found = json(await call("transactions", { payee: "Smoke Test Shop" }));
+    assert.strictEqual(found.total, 1, "the read tools did not see the change");
+
+    const id = result.ids[result.ids.length - 1];
+    const stamp = mtime();
+    const unconfirmed = await call("delete_transaction", { id });
+    assert.strictEqual(json(unconfirmed).status, "needs confirm");
+    assert.strictEqual(mtime(), stamp, "an unconfirmed delete wrote the file");
+
+    // The desktop app open over the same file: a lock naming a live process.
+    fs.writeFileSync(path.join(dir, "books.lock"), JSON.stringify({ pid: process.pid }));
+    const refused = await call("delete_transaction", { id, confirm: true });
+    assert.strictEqual(refused.isError, true, "a write went ahead while the app had the books open");
+    assert.match(refused.content[0].text, /Close the app/);
+    fs.rmSync(path.join(dir, "books.lock"));
+
+    const deleted = await call("delete_transaction", { id, confirm: true });
+    assert(!deleted.isError, `the delete failed: ${deleted.content[0].text}`);
+    const final = JSON.parse(fs.readFileSync(file, "utf8")).data;
+    assert.strictEqual(final.transactions.length, original.transactions.length, "the delete did not land");
+    console.log("  ok  writes: preview, apply, read back, lock, confirm, delete");
+  } finally {
+    await client.close();
+  }
 }
 
 main().catch((error) => {

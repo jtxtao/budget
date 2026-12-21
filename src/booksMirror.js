@@ -18,7 +18,9 @@ import { getStorageScope, isDesktop, snapshotScope, subscribeBookWrites } from "
  * **What is written is exactly an export**: `serializeBooks(snapshotScope())`,
  * the same envelope "Export to a file" downloads, so the file can also be
  * restored from, and the allow-list that keeps the outbox and the cached key
- * out of an export keeps them out of this too.
+ * out of an export keeps them out of this too. The one difference is a
+ * `mirror: true` stamp, which import ignores and the MCP server's write tools
+ * read: a change written into a file this tab rewrites would not last.
  *
  * Four things about the browser shape the states below:
  *
@@ -156,7 +158,7 @@ export function createBooksMirror({
     const at = now();
     try {
       const writable = await handle.createWritable();
-      await writable.write(serializeBooks(books, { at }));
+      await writable.write(serializeBooks(books, { at, mirror: true }));
       await writable.close();
     } catch (err) {
       if (loadedScope !== scope) return;

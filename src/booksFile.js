@@ -54,12 +54,17 @@ const KNOWN_KEYS = new Set([...STORE_KEYS, ...LEGACY_KEYS]);
  * open, read and search. The size cost is irrelevant next to that — these are
  * tens of kilobytes.
  */
-export function serializeBooks(snapshot, { at = new Date() } = {}) {
+export function serializeBooks(snapshot, { at = new Date(), mirror = false } = {}) {
   return `${JSON.stringify(
     {
       app: FILE_APP,
       schema: FILE_SCHEMA,
       exportedAt: at.toISOString(),
+      // Only on the browser's own copy for Claude (`booksMirror.js`), which the
+      // browser rewrites on every change: it tells the MCP server's write tools
+      // that a change written into this file would not survive. Importing
+      // ignores it, so the copy still restores like any export.
+      ...(mirror ? { mirror: true } : {}),
       data: snapshot,
     },
     null,

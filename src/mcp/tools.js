@@ -86,9 +86,9 @@ export const PROMPTS = [
 // ---------------------------------------------------------------------------
 // Argument parsing — the app's own parsers, never `parseFloat`.
 
-const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+export const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-function optionalPeriod(args, key, fallback) {
+export function optionalPeriod(args, key, fallback) {
   const value = args[key];
   if (value == null || value === "") return fallback;
   if (typeof value !== "string" || !PERIOD_RE.test(value)) {
@@ -97,7 +97,7 @@ function optionalPeriod(args, key, fallback) {
   return value;
 }
 
-function optionalDate(args, key) {
+export function optionalDate(args, key) {
   const value = args[key];
   if (value == null || value === "") return null;
   if (typeof value !== "string" || !isValidISODate(value)) {
@@ -106,7 +106,7 @@ function optionalDate(args, key) {
   return value;
 }
 
-function optionalInt(args, key, { min, max, fallback }) {
+export function optionalInt(args, key, { min, max, fallback }) {
   const value = args[key];
   if (value == null || value === "") return fallback;
   if (!Number.isInteger(value) || value < min || value > max) {
@@ -115,7 +115,7 @@ function optionalInt(args, key, { min, max, fallback }) {
   return value;
 }
 
-function optionalEnum(args, key, allowed, fallback) {
+export function optionalEnum(args, key, allowed, fallback) {
   const value = args[key];
   if (value == null || value === "") return fallback;
   if (!allowed.includes(value)) {
@@ -124,14 +124,14 @@ function optionalEnum(args, key, allowed, fallback) {
   return value;
 }
 
-function optionalString(args, key) {
+export function optionalString(args, key) {
   const value = args[key];
   if (value == null) return null;
   if (typeof value !== "string") throw new ToolInputError(`${key} must be text.`);
   return value.trim() || null;
 }
 
-function optionalMoney(args, key) {
+export function optionalMoney(args, key) {
   const value = args[key];
   if (value == null || value === "") return null;
   const cents = toCents(typeof value === "number" ? String(value) : value);
@@ -142,9 +142,9 @@ function optionalMoney(args, key) {
 }
 
 // JSON Schema fragments, so every tool describes a month the same way.
-const PERIOD = { type: "string", pattern: PERIOD_RE.source, description: 'A month, "YYYY-MM".' };
-const DATE = { type: "string", description: 'A date, "YYYY-MM-DD".' };
-const schema = (properties = {}, extra = {}) => ({
+export const PERIOD = { type: "string", pattern: PERIOD_RE.source, description: 'A month, "YYYY-MM".' };
+export const DATE = { type: "string", description: 'A date, "YYYY-MM-DD".' };
+export const schema = (properties = {}, extra = {}) => ({
   type: "object",
   properties,
   additionalProperties: false,

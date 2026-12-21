@@ -2,7 +2,8 @@ import { LEGACY_KEYS, STORE_KEYS } from "../storage";
 import { documentsIn, FILE_SCHEMA, LEGACY_APP_DIR } from "../../electron/books";
 
 /**
- * The books, as the MCP server finds them on disk — read, never written.
+ * The books, as the MCP server finds them on disk. Read here; written only by
+ * `booksWriter.js`, and only when the household has switched writes on.
  *
  * The desktop shell keeps every document in one file, `books.json` in Electron's
  * `userData` folder, and that file holds more than one household's books: the
@@ -157,7 +158,7 @@ export function chooseScope(scopes, requested) {
 export function createBooksReader({ fs, locate }) {
   let cache = null; // { file, mtimeMs, result }
 
-  return function read() {
+  function read() {
     const located = locate();
     if (!located.ok) return located;
 
@@ -186,12 +187,24 @@ export function createBooksReader({ fs, locate }) {
           file: located.file,
           how: located.how,
           modifiedAt: new Date(stat.mtimeMs).toISOString(),
+          // Exact, for the write tools: a change is only written over the
+          // version of the file it was worked out from.
+          mtimeMs: stat.mtimeMs,
+          size: stat.size,
           scopes: parsed.scopes,
         }
       : parsed;
     cache = { file: located.file, mtimeMs: stat.mtimeMs, result };
     return result;
+  }
+
+  // After this server's own write. An mtime is only as fine as the filesystem
+  // keeps it, and a write in the same tick as the read could otherwise leave
+  // the old books cached under an unchanged time.
+  read.invalidate = () => {
+    cache = null;
   };
+  return read;
 }
 
 /** `hb:<scope>:<key>` → `{ scope, key }`; a bare key has no scope. */
