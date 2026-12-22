@@ -1,0 +1,1024 @@
+{
+  "protocol": {
+    "topicPrefix": "canopy-mcp:",
+    "requestEvent": "tool_request",
+    "responseEvent": "tool_response",
+    "maxResponseChars": 200000
+  },
+  "instructions": "Access to a household's books in Canopy Budget, an envelope budgeting app.\n\nConventions in every result:\n- Money is in US dollars as numbers, in fields ending \"Usd\". Rates end in \"Pct\" (39.45 means 39.45%).\n- Months are \"YYYY-MM\"; dates are \"YYYY-MM-DD\". A transaction with date null is \"Undated\": it counts in every cumulative figure but in no single month.\n- Ids are kept beside the names they resolve to (\"budgetId\" with \"budgetName\"); pass ids from one tool to another.\n\nHow the books work:\n- Envelope budgeting. Income without a category goes into one pool, \"to be assigned\"; the household assigns it to categories (envelopes) month by month. A category's \"available\" is everything assigned to it minus what was spent from it, carried from month to month (unless the category has rollover off, in which case overspending is forgiven at each month end and charged to the pool instead).\n- \"activity\" is signed: refunds minus spending. An inflow WITH a category is a refund against that category, not income.\n- Savings goals draw on the same pool as categories. \"reserved\" is held back for the emergency fund; \"assignedAhead\" is money already given to a future month.\n- A transfer between two accounts inside the budget (e.g. paying a credit card) moves no budget money. A transfer from a budget account to an off-budget account (e.g. a 401(k)) is spending against its category; the reverse is income.\n- Account balances are derived from the ledger; net worth also uses balances the household typed in for off-budget holdings.\n\nStart with books_overview. Figures come from the app's own calculations, so they match what the household sees on screen; do not recompute them from raw transactions unless asked.\n\nHow this connector works: the books live encrypted on the server, and only a browser where the household has Canopy Budget open and unlocked can read them. Every call is answered by that open tab. If no tab is open, a call fails with a sentence saying so: tell the household to open Canopy Budget in a browser (and turn on the Claude connector in Settings there), then try again. Figures are as of the moment of the call.\n\nThe tools whose names start add_, update_, delete_, set_ and move_ change the household's books.\n\n- Only change the books when the household asks you to. Look first: find ids with list_categories, list_accounts and transactions rather than guessing them.\n- Every write tool takes \"dryRun\": true to preview a change without making it. Use it when the change is large or you are unsure, and show the household what would change.\n- delete_ tools need \"confirm\": true. Without it they only describe what would be removed. Deleting a category moves its spending and funding to another category (Uncategorized unless \"reassignToId\" says otherwise); it does not delete transactions.\n- Amounts are dollars, as numbers or text (\"12.50\", \"1,200\"). Dates are \"YYYY-MM-DD\"; months are \"YYYY-MM\".\n- The app's own rules apply and a refused change comes back as a sentence: an expense needs a category and every transaction needs an account; a split's parts must add up to the whole.\n- Say what you changed, with the figures from the result.\n- Changes only work while the household has switched on \"Let Claude make changes\" in the app's Settings; otherwise a write tool is refused with a sentence saying so.\n- There is no backup file on the web: every change is saved to the household's account like an edit in the app. For anything large, preview with dryRun first.",
+  "tools": [
+    {
+      "name": "books_overview",
+      "title": "Books overview",
+      "description": "Where the books came from, today's date, and what is in them: record counts, the first and last dated transaction, and which sets of books the file holds. Call this first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Books overview",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_accounts",
+      "title": "Accounts and balances",
+      "description": "Every account with its balance at the end of a month (derived from the ledger), whether it is on or off budget, and totals: net, on-budget, off-budget, owned and owed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "description": "Month-end to report. Defaults to this month."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Accounts and balances",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_categories",
+      "title": "Categories",
+      "description": "The budget's categories (envelopes) under their groups, with each one's standing monthly estimate, savings target, plan bucket and rollover setting.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Categories",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "envelopes",
+      "title": "Envelopes for a month",
+      "description": "For one month: every category's carried-in, assigned, spent, refunded, activity and available; savings-goal envelopes; and the pool — to be assigned, emergency reserve, assigned ahead, forgiven overspend — plus the month's income and spending totals.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "description": "Month to report. Defaults to this month."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Envelopes for a month",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "transactions",
+      "title": "Search transactions",
+      "description": "Search the register, newest first. Filters combine: a date range, an account (either side of a transfer), a category (including split parts), a payee by name, a kind, an amount range, and text in the description. Paginate with offset.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "Earliest date, inclusive. Undated records are left out when a date filter is used."
+          },
+          "to": {
+            "type": "string",
+            "description": "Latest date, inclusive."
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "budgetId": {
+            "type": "string",
+            "description": "Category id, from list_categories."
+          },
+          "payee": {
+            "type": "string",
+            "description": "Payee name or the start of one."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "inflow",
+              "outflow",
+              "transfer"
+            ]
+          },
+          "minAmount": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Dollars."
+          },
+          "maxAmount": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Dollars."
+          },
+          "text": {
+            "type": "string",
+            "description": "Text to find in the description."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Search transactions",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "spending_report",
+      "title": "Spending report",
+      "description": "Income and spending over a window of months, as the Reports page computes it: totals, monthly averages, savings rate, the plan compared, a month-by-month series, every category ranked by net spend (with its own monthly figures), the plan buckets, and income by payer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "endPeriod": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "description": "Last month of the window. Defaults to this month."
+          },
+          "range": {
+            "type": "string",
+            "enum": [
+              "1m",
+              "3m",
+              "6m",
+              "12m",
+              "ytd",
+              "all",
+              "custom"
+            ],
+            "default": "12m",
+            "description": "Window ending at endPeriod. \"custom\" uses startPeriod."
+          },
+          "startPeriod": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "description": "First month, for range \"custom\"."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Spending report",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "category_trend",
+      "title": "Category trend",
+      "description": "One category, or a whole group, month by month: assigned, spent, refunded, activity and available at each month end — the envelope's history. Use it to see whether a category is chronically under-funded or trending up.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "budgetId": {
+            "type": "string",
+            "description": "Category id, from list_categories."
+          },
+          "groupId": {
+            "type": "string",
+            "description": "Group id, from list_categories — sums its categories."
+          },
+          "months": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 36,
+            "default": 12
+          },
+          "endPeriod": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "description": "Last month. Defaults to this month."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Category trend",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "payee_summary",
+      "title": "Spending and income by payee",
+      "description": "Who the money went to and came from over a date range: per payee, spending, refunds and income as the budget sees them (transfers that stay inside the budget are not counted), with transaction counts and the last date. Defaults to the last 12 months.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "Earliest date. Defaults to the start of the month 11 months ago."
+          },
+          "to": {
+            "type": "string",
+            "description": "Latest date. Defaults to today."
+          },
+          "sortBy": {
+            "type": "string",
+            "enum": [
+              "spent",
+              "income",
+              "count"
+            ],
+            "default": "spent"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 25
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Spending and income by payee",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "net_worth",
+      "title": "Net worth",
+      "description": "Net worth at a month end — cash, invested, property, debt — each account's value and whether it is derived or a typed balance (and how stale), the change over standard spans, and the month-by-month history over a chosen span.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "description": "Month to report. Defaults to this month."
+          },
+          "span": {
+            "type": "string",
+            "enum": [
+              "1m",
+              "3m",
+              "6m",
+              "ytd",
+              "1y",
+              "5y",
+              "10y",
+              "all"
+            ],
+            "default": "1y",
+            "description": "How far back the history series reaches."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Net worth",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "savings_goals",
+      "title": "Savings goals",
+      "description": "Each savings goal at a month: target and date, saved so far (assigned from the pool plus any off-budget holdings named for it), spent from it, remaining, and the monthly contribution if one is set.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "description": "Defaults to this month."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Savings goals",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "emergency_fund",
+      "title": "Emergency fund",
+      "description": "The emergency-fund target (derived from essential categories, or typed), what the chosen accounts hold toward it, how many months of essentials that covers, and how much is reserved out of the pool.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Emergency fund",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "loans",
+      "title": "Loans",
+      "description": "Each loan against its liability account: owed now, payment, payoff date, interest paid and still to pay, ahead or behind schedule, equity and loan-to-value where there is collateral — plus totals and the debt-free date.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Loans",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "retirement",
+      "title": "Retirement projection",
+      "description": "The retirement plan and its projection: the nest egg needed against what is projected, the gap or surplus, the contribution required, the age the money lasts to, and a yearly net-worth path by age.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Retirement projection",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "giving",
+      "title": "Charitable giving",
+      "description": "Gifts in a calendar year: total, tax-deductible and not, by recipient, as a share of income, against the giving goal, and gifts still awaiting a receipt.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "integer",
+            "minimum": 1900,
+            "maximum": 2200,
+            "description": "Defaults to this year."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Charitable giving",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "card_rewards",
+      "title": "Credit card rewards",
+      "description": "Each rewards card's value this fee year — earnings, credits used and left, bonuses, against the annual fee — the best card for each category, and the progress of current card offers.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Credit card rewards",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "upcoming",
+      "title": "Upcoming scheduled transactions",
+      "description": "Scheduled bills and paycheques due over the next days, and any overdue ones not yet entered: date, payee, amount, account and category.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "default": 28
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Upcoming scheduled transactions",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "add_transaction",
+      "title": "Add a transaction",
+      "description": "Record one movement of money: spending, income, a refund or a transfer between two accounts. An outflow needs a category; every transaction needs an account. Splits divide it between categories.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "inflow",
+              "outflow",
+              "transfer"
+            ],
+            "description": "outflow (spending), inflow (income, or a refund when it names a category) or transfer."
+          },
+          "date": {
+            "type": "string",
+            "description": "A date, \"YYYY-MM-DD\"."
+          },
+          "amount": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Dollars, like 25 or \"1,200.50\"."
+          },
+          "accountId": {
+            "type": "string",
+            "description": "Where the money left (or arrived, for an inflow). From list_accounts."
+          },
+          "toAccountId": {
+            "type": "string",
+            "description": "Transfers only: where the money arrived."
+          },
+          "budgetId": {
+            "type": "string",
+            "description": "Category id from list_categories, or \"Uncategorized\". Required for an outflow; on an inflow it makes the inflow a refund."
+          },
+          "payee": {
+            "type": "string",
+            "description": "Who was paid, by name. An existing payee is reused; a new name adds one."
+          },
+          "description": {
+            "type": "string",
+            "description": "A note beside the payee."
+          },
+          "splits": {
+            "type": "array",
+            "description": "Divide the amount between categories: two or more parts whose amounts add up to the whole. Pass null on update_transaction to undo a split.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "budgetId": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "description": "Dollars, like 25 or \"1,200.50\"."
+                }
+              },
+              "required": [
+                "budgetId",
+                "amount"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Preview the change without making it. Defaults to false."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "amount",
+          "accountId"
+        ]
+      },
+      "annotations": {
+        "title": "Add a transaction",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "update_transaction",
+      "title": "Change a transaction",
+      "description": "Correct a transaction in place: any of its kind, date, amount, accounts, category, payee, description or split. Fields left out are left alone; payee \"\" clears it and splits null undoes a split.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "From the transactions tool."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "inflow",
+              "outflow",
+              "transfer"
+            ],
+            "description": "outflow (spending), inflow (income, or a refund when it names a category) or transfer."
+          },
+          "date": {
+            "type": "string",
+            "description": "A date, \"YYYY-MM-DD\"."
+          },
+          "amount": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Dollars, like 25 or \"1,200.50\"."
+          },
+          "accountId": {
+            "type": "string",
+            "description": "Where the money left (or arrived, for an inflow). From list_accounts."
+          },
+          "toAccountId": {
+            "type": "string",
+            "description": "Transfers only: where the money arrived."
+          },
+          "budgetId": {
+            "type": "string",
+            "description": "Category id from list_categories, or \"Uncategorized\". Required for an outflow; on an inflow it makes the inflow a refund."
+          },
+          "payee": {
+            "type": "string",
+            "description": "Who was paid, by name. An existing payee is reused; a new name adds one."
+          },
+          "description": {
+            "type": "string",
+            "description": "A note beside the payee."
+          },
+          "splits": {
+            "type": "array",
+            "description": "Divide the amount between categories: two or more parts whose amounts add up to the whole. Pass null on update_transaction to undo a split.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "budgetId": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "description": "Dollars, like 25 or \"1,200.50\"."
+                }
+              },
+              "required": [
+                "budgetId",
+                "amount"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Preview the change without making it. Defaults to false."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "annotations": {
+        "title": "Change a transaction",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "delete_transaction",
+      "title": "Delete a transaction",
+      "description": "Take one transaction off the ledger (and any gift record about it). Needs confirm: true; without it, answers with what would be removed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "From the transactions tool."
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Must be true to delete. Without it, the answer describes what would be removed and nothing changes."
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Preview the change without making it. Defaults to false."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "annotations": {
+        "title": "Delete a transaction",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "add_category",
+      "title": "Add a category",
+      "description": "Add a budget category (an envelope), with an optional standing monthly estimate, savings goal, group and rollover setting.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "planned": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Standing monthly estimate in dollars. Defaults to 0."
+          },
+          "goal": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "A balance the category is saving towards, in dollars."
+          },
+          "groupId": {
+            "type": "string",
+            "description": "Category group id, from list_categories."
+          },
+          "rolloverEnabled": {
+            "type": "boolean",
+            "description": "Whether overspending carries into next month. Defaults to true."
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Preview the change without making it. Defaults to false."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      },
+      "annotations": {
+        "title": "Add a category",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "update_category",
+      "title": "Change a category",
+      "description": "Rename a category, restate its monthly estimate or savings goal (goal null removes it), or switch rollover or hidden on or off. Fields left out are left alone.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Category id, from list_categories."
+          },
+          "name": {
+            "type": "string"
+          },
+          "planned": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Dollars, like 25 or \"1,200.50\"."
+          },
+          "goal": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ],
+            "description": "Dollars, like 25 or \"1,200.50\"."
+          },
+          "rolloverEnabled": {
+            "type": "boolean"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Preview the change without making it. Defaults to false."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "annotations": {
+        "title": "Change a category",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "delete_category",
+      "title": "Delete a category",
+      "description": "Remove a category. Its transactions and its funding move to another category (Uncategorized unless reassignToId names one); nothing is deleted from the ledger. Needs confirm: true; without it, answers with what would move.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Category id, from list_categories."
+          },
+          "reassignToId": {
+            "type": "string",
+            "description": "Where its spending and funding go. Defaults to \"Uncategorized\"."
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Must be true to delete. Without it, the answer describes what would be removed and nothing changes."
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Preview the change without making it. Defaults to false."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "annotations": {
+        "title": "Delete a category",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "set_assigned",
+      "title": "Set a month's assignment",
+      "description": "Set how much is assigned to one category (budgetId) or savings goal (goalId) in one month, replacing what was there. Negative takes money back to the pool. To move money from one category to another, use move_money.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "budgetId": {
+            "type": "string",
+            "description": "Category id, from list_categories."
+          },
+          "goalId": {
+            "type": "string",
+            "description": "Savings goal id, from savings_goals. Give this or budgetId."
+          },
+          "period": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "description": "Month to assign in. Defaults to this month."
+          },
+          "amount": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "The month's whole assignment, in dollars (not an amount to add)."
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Preview the change without making it. Defaults to false."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "amount"
+        ]
+      },
+      "annotations": {
+        "title": "Set a month's assignment",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "move_money",
+      "title": "Move money between categories",
+      "description": "Move an amount from one category to another within a month, in one change, so \"to be assigned\" is unchanged. Use \"to-be-assigned\" as either side to assign from or return to the pool.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fromBudgetId": {
+            "type": "string",
+            "description": "Category id, or \"to-be-assigned\"."
+          },
+          "toBudgetId": {
+            "type": "string",
+            "description": "Category id, or \"to-be-assigned\"."
+          },
+          "period": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "description": "Defaults to this month."
+          },
+          "amount": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "A positive amount in dollars."
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Preview the change without making it. Defaults to false."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "fromBudgetId",
+          "toBudgetId",
+          "amount"
+        ]
+      },
+      "annotations": {
+        "title": "Move money between categories",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "add_account",
+      "title": "Add an account",
+      "description": "Add an account: on-budget (spent through), credit-card, or off-budget (savings, investments, loans), with an optional starting balance and the date it applies from.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "on-budget",
+              "credit-card",
+              "off-budget"
+            ],
+            "description": "Defaults to on-budget."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "asset",
+              "liability"
+            ],
+            "description": "asset or liability. A credit card is a liability. Defaults to asset, or liability for a credit card."
+          },
+          "assetClass": {
+            "type": "string",
+            "enum": [
+              "Cash",
+              "Stocks",
+              "Bonds",
+              "Real estate",
+              "Alternatives",
+              "Other"
+            ]
+          },
+          "opening": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Starting balance in dollars. For a liability, what is owed."
+          },
+          "openingDate": {
+            "type": "string",
+            "description": "When the starting balance applies. Leave out to count it from the beginning of the books."
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Preview the change without making it. Defaults to false."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      },
+      "annotations": {
+        "title": "Add an account",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "update_account",
+      "title": "Change an account",
+      "description": "Rename an account, or restate its starting balance or the date that balance applies from. Fields left out are left alone.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Account id, from list_accounts."
+          },
+          "name": {
+            "type": "string"
+          },
+          "opening": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Dollars. May be negative, to take money back out."
+          },
+          "openingDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A date \"YYYY-MM-DD\", or null to count it from the beginning of the books."
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Preview the change without making it. Defaults to false."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "annotations": {
+        "title": "Change an account",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    }
+  ]
+}
