@@ -12,6 +12,7 @@ import { SYNC_STATE, useSync } from "../contexts/SyncContext";
 import { isDesktop } from "../storage";
 import useTheme from "../hooks/useTheme";
 import useBooksMirror from "../hooks/useBooksMirror";
+import useClaudeConnector from "../hooks/useClaudeConnector";
 import Elder from "./Elder";
 
 // A door with an arrow leaving it: what "Sign out" wears below `sm`, where its
@@ -38,6 +39,7 @@ function SignOutIcon() {
 export default function AppShell({ children }) {
   useTheme(); // applies data-theme to <html> on every render, regardless of which page is shown
   useBooksMirror(); // keeps the copy for Claude up to date on every page, once it is switched on
+  useClaudeConnector(); // answers Claude's connector from this tab, once it is switched on
   const contentWidth = "max-w-[1600px]";
 
   return (
