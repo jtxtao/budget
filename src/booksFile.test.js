@@ -40,6 +40,16 @@ describe("writing", () => {
   test("it is pretty-printed", () => {
     expect(serializeBooks(BOOKS)).toContain('\n  "app"');
   });
+
+  // The browser's copy for Claude says it is one, so the MCP server's write
+  // tools refuse to write into a file the browser will overwrite; an export
+  // says nothing, and either restores the same way.
+  test("only the browser's copy for Claude is stamped as one, and both restore", () => {
+    expect("mirror" in JSON.parse(serializeBooks(BOOKS))).toBe(false);
+    const mirror = serializeBooks(BOOKS, { mirror: true });
+    expect(JSON.parse(mirror).mirror).toBe(true);
+    expect(parseBooks(mirror)).toMatchObject({ ok: true, snapshot: BOOKS });
+  });
 });
 
 describe("reading", () => {

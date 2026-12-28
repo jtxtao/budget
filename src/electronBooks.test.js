@@ -399,3 +399,39 @@ describe("who else can read it", () => {
     expect(mode("books.bak.json")).toBe(0o600);
   });
 });
+
+/**
+ * The lock is how the MCP server's write tools know the app has the books open
+ * — and that a change written underneath it would be lost at its next save.
+ * `src/mcp/booksWriter.test.js` covers the reader of it.
+ */
+describe("the lock beside the books", () => {
+  it("names this process while the books are open, and goes on the way out", () => {
+    books.load(dir);
+    expect(read("books.lock").pid).toBe(process.pid);
+
+    books.flush();
+    books.release();
+    expect(exists("books.lock")).toBe(false);
+  });
+
+  it("is owner-only, like the books themselves", () => {
+    if (process.platform === "win32") return;
+    books.load(dir);
+    expect(fs.statSync(at("books.lock")).mode & 0o777).toBe(0o600);
+  });
+
+  it("is not taken away if another process has since claimed it", () => {
+    books.load(dir);
+    seed("books.lock", { pid: process.pid + 1 });
+
+    books.release();
+
+    expect(read("books.lock").pid).toBe(process.pid + 1);
+  });
+
+  it("does nothing on release when nothing was loaded", () => {
+    expect(() => books.release()).not.toThrow();
+    expect(exists("books.lock")).toBe(false);
+  });
+});

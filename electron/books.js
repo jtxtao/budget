@@ -89,8 +89,25 @@ function makePrivate(file) {
   }
 }
 
+/**
+ * Beside the books while this process has them open, and only then.
+ *
+ * The file is held in memory for the whole session and written back whole, so
+ * anything else that edits it while the app is open — the MCP server's write
+ * tools are the one thing that does — is overwritten at the next save, and the
+ * edit is lost without anyone being told. The lock is how that other writer
+ * knows to refuse instead. It names this process, so a lock left behind by a
+ * crash reads as stale rather than as an app that is open forever: whoever
+ * reads it checks the pid is still alive.
+ *
+ * A file rather than the single-instance lock Electron already holds, because
+ * that one is Chromium's, differs by platform, and is not ours to read.
+ */
+const LOCK_FILE = "books.lock";
+
 let filePath = null;
 let bakPath = null;
+let lockPath = null;
 
 /** key -> the parsed document. Parsed, so the file on disk stays legible. */
 const documents = new Map();
@@ -126,6 +143,7 @@ function booksPath() {
 function load(userDataDir) {
   filePath = path.join(userDataDir, "books.json");
   bakPath = path.join(userDataDir, "books.bak.json");
+  claimLock(userDataDir);
   // Older versions backed up account caches, including unwrapped keys.
   // Migrate before serving any renderer, even if this run makes no edits.
   sanitizeBackup();
@@ -221,6 +239,34 @@ function adoptLegacy(userDataDir) {
   if (!data) return;
 
   for (const [key, value] of Object.entries(data)) documents.set(key, value);
+}
+
+function claimLock(userDataDir) {
+  lockPath = path.join(userDataDir, LOCK_FILE);
+  try {
+    writePrivate(
+      lockPath,
+      `${JSON.stringify({ pid: process.pid, since: new Date().toISOString() })}\n`
+    );
+  } catch {
+    // Not fatal: the books still open. What is lost is only the warning to
+    // another writer, which is why that writer is told to close the app first.
+    lockPath = null;
+  }
+}
+
+/** Called last on the way out, after the final flush. */
+function release() {
+  if (!lockPath) return;
+  try {
+    // Only our own: a second instance never gets this far, but a lock some
+    // other process has since written is not this one's to take away.
+    const held = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+    if (held?.pid === process.pid) fs.rmSync(lockPath, { force: true });
+  } catch {
+    /* already gone, or unreadable — either way nothing of ours to remove */
+  }
+  lockPath = null;
 }
 
 /** Every document, parsed, for the preload's one synchronous read. */
@@ -367,15 +413,21 @@ function flush() {
 // `documentsIn` and the two names are exported for `src/mcp/booksSource.js`,
 // which reads this same file from outside the shell and must read it the same
 // way — a second copy of either rule would eventually disagree with this one.
+// `writePrivate`, `backupPayload` and `LOCK_FILE` are for `src/mcp/booksWriter.js`,
+// the one other thing that writes it, for the same reason.
 module.exports = {
   load,
   snapshot,
   write,
   remove,
   flush,
+  release,
   booksPath,
   documentsIn,
+  writePrivate,
+  backupPayload,
   FILE_APP,
   FILE_SCHEMA,
   LEGACY_APP_DIR,
+  LOCK_FILE,
 };

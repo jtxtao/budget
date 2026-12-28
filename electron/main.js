@@ -494,7 +494,11 @@ function start() {
 // is exactly the edit the user made last.
 // ---------------------------------------------------------------------------
 app.on("before-quit", () => books.flush());
-app.on("will-quit", () => books.flush());
+app.on("will-quit", () => {
+  books.flush();
+  // Last, so the books are on disk before anything else is told it may write.
+  books.release();
+});
 
 app.on("window-all-closed", () => {
   books.flush();

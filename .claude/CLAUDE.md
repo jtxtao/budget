@@ -32,7 +32,7 @@ Run from the repo root.
 - `npm run desktop:build` — packaged into `dist/win-unpacked` (etc.), no installer
 - `npm run desktop:dist` — the installer for the platform you are on
 - `npm run shell-config` — regenerate `electron/shell-config.json` alone; the three above already do
-- `npm run mcp:build` — bundle the read-only MCP server into `mcp/dist/server.cjs`; `mcp:smoke` builds and drives it over stdio; `mcp:pack` makes the Claude Desktop extension
+- `npm run mcp:build` — bundle the MCP server (read-only unless `CANOPY_ALLOW_WRITES` is on) into `mcp/dist/server.cjs`; `mcp:smoke` builds and drives it over stdio, read-only and then with writes on; `mcp:pack` makes the Claude Desktop extension
 
 No lint script; CRA's ESLint (`react-app`) runs during `npm start` / `npm test`. Credentials live in `.env.local` (gitignored; copy `.env.example`). `supabase/schema.sql` is the whole server side and is idempotent. `node buildResources/makeIcon.js` redraws the icon from the palette; output is committed, so run it when a colour moves.
 

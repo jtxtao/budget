@@ -130,6 +130,8 @@ describe("choosing a file", () => {
     expect(parsed.ok).toBe(true);
     expect(parsed.snapshot.accounts).toEqual([ACCOUNT]);
     expect(JSON.parse(file.writes[0]).exportedAt).toBe("2026-12-13T15:00:00.000Z");
+    // Stamped as the browser's copy, so the MCP server will not write into it.
+    expect(JSON.parse(file.writes[0]).mirror).toBe(true);
     expect(mirror.getState()).toMatchObject({
       status: MIRROR_STATUS.ON,
       fileName: file.name,
