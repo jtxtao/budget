@@ -14,6 +14,7 @@
     "@fontsource/inter": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@fontsource/young-serif": "^5.3.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@supabase/supabase-js": "^2.116.0",
     "@testing-library/jest-dom": "^5.16.5",
     "@testing-library/react": "^13.3.0",
@@ -36,7 +37,9 @@
     "desktop:dist": "npm run shell-config && react-scripts build && electron-builder",
     "mcp:build": "node mcp/build.js",
     "mcp:smoke": "node mcp/build.js && node mcp/smoke.js",
-    "mcp:pack": "node mcp/build.js && mcpb pack mcp mcp/dist/canopy-budget.mcpb"
+    "mcp:pack": "node mcp/build.js && mcpb pack mcp mcp/dist/canopy-budget.mcpb",
+    "connector:manifest": "node mcp/connectorManifest.js",
+    "connector:smoke": "node mcp/connectorSmoke.js"
   },
   "eslintConfig": {
     "extends": [
@@ -58,7 +61,6 @@
   },
   "devDependencies": {
     "@anthropic-ai/mcpb": "^2.1.2",
-    "@modelcontextprotocol/sdk": "^1.32.2",
     "autoprefixer": "^10.5.4",
     "concurrently": "^10.0.5",
     "cross-env": "^10.1.0",
@@ -77,6 +79,9 @@
   },
   "overrides": {
     "webpack-dev-server": "5.2.6"
+  },
+  "engines": {
+    "node": ">=22"
   },
   "main": "electron/main.js",
   "build": {

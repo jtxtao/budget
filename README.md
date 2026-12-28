@@ -114,6 +114,32 @@ When changes are on:
   browser rewrites. For the web app, export the books, point `CANOPY_BOOKS` at
   the export, and import it back afterwards.
 
+### From the web app (Claude connector)
+
+The web app's books are encrypted with a key that never leaves your browser,
+so Claude reaches them through a tab where Canopy Budget is open: a small
+relay at `/api/mcp` passes each request to that tab, which answers with the
+app's own calculations and, if you allow it, makes changes under the app's own
+rules. It works from Claude on the web, on your phone and in Claude Desktop,
+but only while a tab is open and your books are unlocked.
+
+One-time setup in the Supabase project:
+
+1. Re-run `supabase/schema.sql` (it adds the connector channel's rules).
+2. **Authentication → OAuth Server:** turn it on, allow dynamic client
+   registration, and set the authorization path to `/oauth/consent`.
+3. **Authentication → URL Configuration:** the Site URL must be the web
+   deploy, since the consent page is that URL plus `/oauth/consent`.
+4. On Vercel, the functions read `SUPABASE_URL` and `SUPABASE_ANON_KEY` (or the
+   `REACT_APP_` names the build already uses) and need Node 22.
+
+Then in the app, **Settings → Claude connector**: turn on "Answer Claude from
+this browser" (and "Let Claude make changes" if you want), copy the address it
+shows, and add it in Claude as a custom connector. Claude will send you to the
+app to approve the connection.
+
+After changing a tool, run `npm run connector:manifest` so the relay lists it.
+
 ## Current features — V0.2
 
 - Set custom categories [0.1]

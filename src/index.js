@@ -11,6 +11,7 @@ import { HouseholdProvider } from './contexts/HouseholdContext';
 import { SyncProvider } from './contexts/SyncContext';
 import { ActivityProvider } from './contexts/ActivityContext';
 import AuthGate from './components/AuthGate';
+import OAuthConsentGate from './components/OAuthConsentGate';
 import IdentityKeyGate from './components/IdentityKeyGate';
 import HouseholdGate from './components/HouseholdGate';
 import ImportBooksGate from './components/ImportBooksGate';
@@ -60,6 +61,7 @@ root.render(
   <React.StrictMode>
     <AuthProvider>
       <AuthGate>
+        <OAuthConsentGate>
         <IdentityKeyProvider>
           <IdentityKeyGate>
             <HouseholdProvider>
@@ -79,6 +81,7 @@ root.render(
             </HouseholdProvider>
           </IdentityKeyGate>
         </IdentityKeyProvider>
+        </OAuthConsentGate>
       </AuthGate>
     </AuthProvider>
   </React.StrictMode>

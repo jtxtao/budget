@@ -862,3 +862,62 @@ drop policy if exists "clients cannot publish budget notifications" on realtime.
 create policy "clients cannot publish budget notifications" on realtime.messages
   as restrictive for insert to anon, authenticated
   with check (topic not like 'budget:%');
+
+-- ---------------------------------------------------------------------------
+-- The Claude connector's channel: `canopy-mcp:<auth.uid()>`.
+--
+-- The relay at `/api/mcp` (`api/_lib/relay.js`) and the household's open tab
+-- (`src/connector/responder.js`) talk over one private Realtime channel per
+-- person: the relay, signed in as that person through the OAuth 2.1 server,
+-- broadcasts a tool call; the tab, present on the channel, broadcasts the
+-- answer. Both ends are the same person, so the rule is simply that a channel
+-- named for a user is that user's alone — to receive (broadcast and presence)
+-- and to send. Nothing here is stored: broadcasts are not persisted.
+--
+-- Restrictive, like the budget boundary above, so a permissive policy added
+-- later cannot open someone's channel to anyone else; scoped to the prefix so
+-- it says nothing about any other topic. The other app's own restrictive
+-- boundary, if it has one, must leave `canopy-mcp:` topics alone for the same
+-- reason it must leave `budget:` ones.
+-- ---------------------------------------------------------------------------
+drop policy if exists "claude connector receive boundary" on realtime.messages;
+create policy "claude connector receive boundary" on realtime.messages
+  as restrictive for select to anon, authenticated
+  using (
+    (topic not like 'canopy-mcp:%' and coalesce((select realtime.topic()), '') not like 'canopy-mcp:%')
+    or (
+      extension in ('broadcast', 'presence')
+      and topic = (select realtime.topic())
+      and topic = 'canopy-mcp:' || (select auth.uid())::text
+    )
+  );
+
+drop policy if exists "claude connector send boundary" on realtime.messages;
+create policy "claude connector send boundary" on realtime.messages
+  as restrictive for insert to anon, authenticated
+  with check (
+    topic not like 'canopy-mcp:%'
+    or (
+      extension in ('broadcast', 'presence')
+      and topic = (select realtime.topic())
+      and topic = 'canopy-mcp:' || (select auth.uid())::text
+    )
+  );
+
+drop policy if exists "receive own claude connector channel" on realtime.messages;
+create policy "receive own claude connector channel" on realtime.messages
+  for select to authenticated
+  using (
+    extension in ('broadcast', 'presence')
+    and topic = (select realtime.topic())
+    and topic = 'canopy-mcp:' || (select auth.uid())::text
+  );
+
+drop policy if exists "send on own claude connector channel" on realtime.messages;
+create policy "send on own claude connector channel" on realtime.messages
+  for insert to authenticated
+  with check (
+    extension in ('broadcast', 'presence')
+    and topic = (select realtime.topic())
+    and topic = 'canopy-mcp:' || (select auth.uid())::text
+  );
